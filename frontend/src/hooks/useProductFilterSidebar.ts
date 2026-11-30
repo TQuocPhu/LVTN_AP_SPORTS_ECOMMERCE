@@ -39,6 +39,8 @@ export function useProductFilterSidebar({
   // Từ khóa tìm nhanh kích thước / quy cách ngay trong Sidebar khi số biến thể lớn
   const [sizeSearchTerm, setSizeSearchTerm] = useState<string>('');
   const [showAllSizes, setShowAllSizes] = useState<boolean>(false);
+  // Danh sách nhãn nhóm kích thước đang thu gọn (Accordion động theo dimensionLabel)
+  const [collapsedSizeGroups, setCollapsedSizeGroups] = useState<string[]>([]);
 
   useEffect(() => {
     setMinInput(minPrice !== null ? minPrice.toString() : '');
@@ -140,6 +142,24 @@ export function useProductFilterSidebar({
     setShowAllSizes((prev) => !prev);
   }, []);
 
+  // Đóng/mở từng nhóm kích thước trong Accordion động
+  const handleToggleSizeGroup = useCallback((groupLabel: string) => {
+    setCollapsedSizeGroups((prev) =>
+      prev.includes(groupLabel)
+        ? prev.filter((item) => item !== groupLabel)
+        : [...prev, groupLabel]
+    );
+  }, []);
+
+  // Kiểm tra nhóm kích thước có đang mở hay không (tự động mở khi đang tìm kiếm)
+  const isSizeGroupExpanded = useCallback(
+    (groupLabel: string) => {
+      if (sizeSearchTerm.trim().length > 0) return true;
+      return !collapsedSizeGroups.includes(groupLabel);
+    },
+    [collapsedSizeGroups, sizeSearchTerm]
+  );
+
   return {
     minInput,
     maxInput,
@@ -153,6 +173,9 @@ export function useProductFilterSidebar({
     setSizeSearchTerm,
     showAllSizes,
     handleToggleShowAllSizes,
+    collapsedSizeGroups,
+    handleToggleSizeGroup,
+    isSizeGroupExpanded,
     filteredSizeOptions,
     visibleSizeOptions,
     groupedSizeSections,

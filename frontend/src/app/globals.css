@@ -417,3 +417,37 @@ footer.ap-footer .footer-divider {
 .animate-slide-left {
   animation: slideLeft 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
+
+/* ============================================================
+   CUSTOM THIN SCROLLBAR (Đồng bộ Dark / Light Mode)
+   ============================================================ */
+.custom-thin-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
+}
+
+.custom-thin-scrollbar::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.custom-thin-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.custom-thin-scrollbar::-webkit-scrollbar-thumb {
+  background-color: rgba(148, 163, 184, 0.4);
+  border-radius: 9999px;
+}
+
+.custom-thin-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(249, 115, 22, 0.75);
+}
+
+.dark .custom-thin-scrollbar {
+  scrollbar-color: rgba(71, 85, 105, 0.75) transparent;
+}
+
+.dark .custom-thin-scrollbar::-webkit-scrollbar-thumb {
+  background-color: rgba(71, 85, 105, 0.75);
+}

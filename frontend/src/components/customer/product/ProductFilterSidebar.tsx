@@ -81,6 +81,8 @@ export function ProductFilterSidebar({
     setSizeSearchTerm,
     showAllSizes,
     handleToggleShowAllSizes,
+    handleToggleSizeGroup,
+    isSizeGroupExpanded,
     groupedSizeSections,
     hiddenSizesCount,
   } = useProductFilterSidebar({
@@ -304,47 +306,75 @@ export function ProductFilterSidebar({
               : 'Chưa có biến thể kích thước cho bộ lọc này.'}
           </p>
         ) : (
-          <div className="space-y-3 max-h-60 overflow-y-auto pr-1">
-            {groupedSizeSections.map((section) => (
-              <div key={section.label} className="space-y-1.5">
-                {groupedSizeSections.length > 1 && (
-                  <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                    {section.label}
-                  </div>
-                )}
-                <div className="flex flex-wrap gap-1.5">
-                  {section.items.map((opt) => {
-                    const isSelected = selectedSizes.some(
-                      (s) => s.toLowerCase() === opt.value.toLowerCase()
-                    );
-                    return (
-                      <button
-                        key={`${section.label}-${opt.value}`}
-                        type="button"
-                        onClick={() => onToggleSize(opt.value)}
-                        title={`${opt.dimensionLabel}: ${opt.value} (${opt.productCount} sản phẩm)`}
-                        className={`min-w-[2.75rem] h-8 px-2.5 rounded-xl text-xs font-bold border transition-all inline-flex items-center justify-center gap-1 cursor-pointer ${
-                          isSelected
-                            ? 'bg-orange-500 text-white border-orange-500 shadow-md shadow-orange-500/20'
-                            : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-orange-500/60 hover:text-orange-600 dark:hover:text-orange-400'
-                        }`}
-                      >
-                        <span>{opt.value}</span>
-                        <span
-                          className={`text-[10px] font-medium ${
-                            isSelected
-                              ? 'text-orange-100'
-                              : 'text-slate-400 dark:text-slate-500'
-                          }`}
-                        >
-                          ({opt.productCount})
+          <div className="space-y-2.5">
+            {groupedSizeSections.map((section) => {
+              const hasMultipleGroups = groupedSizeSections.length > 1;
+              const isExpanded = !hasMultipleGroups || isSizeGroupExpanded(section.label);
+              return (
+                <div
+                  key={section.label}
+                  className={
+                    hasMultipleGroups
+                      ? 'rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white/70 dark:bg-slate-900/60 p-2.5 space-y-2'
+                      : 'space-y-1.5'
+                  }
+                >
+                  {hasMultipleGroups && (
+                    <button
+                      type="button"
+                      onClick={() => handleToggleSizeGroup(section.label)}
+                      className="w-full flex items-center justify-between text-left text-[11px] font-bold text-slate-600 dark:text-slate-300 hover:text-orange-600 dark:hover:text-orange-400 transition-colors cursor-pointer"
+                    >
+                      <span className="flex items-center gap-1.5">
+                        <span>{section.label}</span>
+                        <span className="px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
+                          {section.items.length}
                         </span>
-                      </button>
-                    );
-                  })}
+                      </span>
+                      {isExpanded ? (
+                        <ChevronUp className="w-3.5 h-3.5 text-slate-400" />
+                      ) : (
+                        <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                      )}
+                    </button>
+                  )}
+
+                  {isExpanded && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {section.items.map((opt) => {
+                        const isSelected = selectedSizes.some(
+                          (s) => s.toLowerCase() === opt.value.toLowerCase()
+                        );
+                        return (
+                          <button
+                            key={`${section.label}-${opt.value}`}
+                            type="button"
+                            onClick={() => onToggleSize(opt.value)}
+                            title={`${opt.dimensionLabel}: ${opt.value} (${opt.productCount} sản phẩm)`}
+                            className={`min-w-[2.75rem] h-8 px-2.5 rounded-xl text-xs font-bold border transition-all inline-flex items-center justify-center gap-1 cursor-pointer ${
+                              isSelected
+                                ? 'bg-orange-500 text-white border-orange-500 shadow-md shadow-orange-500/20'
+                                : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-orange-500/60 hover:text-orange-600 dark:hover:text-orange-400'
+                            }`}
+                          >
+                            <span>{opt.value}</span>
+                            <span
+                              className={`text-[10px] font-medium ${
+                                isSelected
+                                  ? 'text-orange-100'
+                                  : 'text-slate-400 dark:text-slate-500'
+                              }`}
+                            >
+                              ({opt.productCount})
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
 
