@@ -25,4 +25,5 @@ export type RootStackParamList = {
   };
   SupportChat: undefined;
   ProfileManagement: undefined;
+  DeviceSessions: undefined;
 };

@@ -79,6 +79,14 @@ export const authService = {
   },
 
   /**
+   * Đăng xuất khỏi tất cả các thiết bị khác (giữ lại phiên hiện tại)
+   */
+  async revokeOtherSessions(): Promise<string> {
+    const res = await apiClient.delete<ApiResponse<void>>('/customer/auth/sessions/others');
+    return res.data.message;
+  },
+
+  /**
    * Đăng xuất
    */
   async logout(): Promise<void> {

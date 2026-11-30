@@ -1,8 +1,10 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import { DeviceEventEmitter } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { GoogleLoginPayload, User } from '../types';
 import { authController } from '../controllers/auth-controller';
 import { API_CONFIG } from '../config/api.config';
+import { appAlert } from './AlertContext';
 
 interface AuthContextType {
   user: User | null;
@@ -19,6 +21,27 @@ const AuthContext = createContext<AuthContextType>({} as AuthContextType);
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const lastRevokeAlertRef = useRef<number>(0);
+
+  // Lắng nghe sự kiện phiên bị thu hồi từ xa / hết hạn (401) để đồng bộ ngay trạng thái đăng xuất trên Mobile
+  useEffect(() => {
+    const subscription = DeviceEventEmitter.addListener('auth:session_revoked', () => {
+      setUser((prev) => {
+        if (prev !== null) {
+          const now = Date.now();
+          if (now - lastRevokeAlertRef.current > 3000) {
+            lastRevokeAlertRef.current = now;
+            appAlert(
+              'Phiên đăng nhập đã kết thúc',
+              'Tài khoản của bạn đã bị đăng xuất khỏi thiết bị này. Vui lòng đăng nhập lại.'
+            );
+          }
+        }
+        return null;
+      });
+    });
+    return () => subscription.remove();
+  }, []);
 
   // Khôi phục session khi mở app
   useEffect(() => {

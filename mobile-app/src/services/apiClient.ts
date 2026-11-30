@@ -1,6 +1,6 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
 import * as SecureStore from 'expo-secure-store';
-import { Platform } from 'react-native';
+import { DeviceEventEmitter, Platform } from 'react-native';
 import { API_CONFIG } from '../config/api.config';
 import { TokenResponse } from '../types';
 
@@ -112,6 +112,9 @@ apiClient.interceptors.response.use(
         );
 
         if (!refreshToken) {
+          await SecureStore.deleteItemAsync(API_CONFIG.STORAGE_KEYS.ACCESS_TOKEN);
+          await SecureStore.deleteItemAsync(API_CONFIG.STORAGE_KEYS.USER_DATA);
+          DeviceEventEmitter.emit('auth:session_revoked');
           processQueue(error, null);
           return Promise.reject(error);
         }
@@ -154,9 +157,27 @@ apiClient.interceptors.response.use(
         }
       } catch (refreshErr) {
         processQueue(refreshErr, null);
-        // Xóa token hết hạn khỏi SecureStore
+        // Xóa token hết hạn / bị thu hồi khỏi SecureStore và thông báo AuthContext đồng bộ đăng xuất ngay
         await SecureStore.deleteItemAsync(API_CONFIG.STORAGE_KEYS.ACCESS_TOKEN);
         await SecureStore.deleteItemAsync(API_CONFIG.STORAGE_KEYS.REFRESH_TOKEN);
+        await SecureStore.deleteItemAsync(API_CONFIG.STORAGE_KEYS.USER_DATA);
+        DeviceEventEmitter.emit('auth:session_revoked');
+
+        // Nếu là GET request công khai (VD: xem chi tiết sản phẩm), thử gọi lại không kèm Authorization để không làm lỗi màn hình
+        if (
+          originalRequest.method?.toLowerCase() === 'get' &&
+          originalRequest.headers?.Authorization &&
+          !originalRequest.url?.includes('/customer/auth/') &&
+          !originalRequest.url?.includes('/customer/orders') &&
+          !originalRequest.url?.includes('/customer/profile') &&
+          !originalRequest.url?.includes('/customer/cart') &&
+          !originalRequest.url?.includes('/customer/wishlist') &&
+          !originalRequest.url?.includes('/customer/notifications')
+        ) {
+          delete originalRequest.headers.Authorization;
+          return apiClient(originalRequest);
+        }
+
         return Promise.reject(refreshErr);
       } finally {
         isRefreshing = false;

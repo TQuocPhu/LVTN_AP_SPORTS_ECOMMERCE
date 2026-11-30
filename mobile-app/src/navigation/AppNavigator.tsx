@@ -11,6 +11,7 @@ import { CheckoutScreen } from '../screens/checkout/CheckoutScreen';
 import { CreateReviewScreen } from '../screens/order/CreateReviewScreen';
 import { SupportChatScreen } from '../screens/chat/SupportChatScreen';
 import { ProfileManagementScreen } from '../screens/profile/ProfileManagementScreen';
+import { DeviceSessionsScreen } from '../screens/profile/DeviceSessionsScreen';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
@@ -46,6 +47,7 @@ export const AppNavigator: React.FC = () => {
         <Stack.Screen name="CreateReview" component={CreateReviewScreen} />
         <Stack.Screen name="SupportChat" component={SupportChatScreen} />
         <Stack.Screen name="ProfileManagement" component={ProfileManagementScreen} />
+        <Stack.Screen name="DeviceSessions" component={DeviceSessionsScreen} />
       </Stack.Navigator>
     </NavigationContainer>
   );

@@ -174,6 +174,26 @@ export const ProfileScreen: React.FC = () => {
             </TouchableOpacity>
           </View>
 
+          {/* Thiết bị & Phiên đăng nhập (chỉ hiện khi đã đăng nhập) */}
+          {isAuthenticated && (
+            <TouchableOpacity
+              style={[styles.menuItem, { borderBottomColor: colors.border }]}
+              activeOpacity={0.7}
+              onPress={() => navigation.navigate('DeviceSessions')}
+            >
+              <View style={[styles.menuIcon, { backgroundColor: isDarkMode ? 'rgba(16, 185, 129, 0.16)' : '#d1fae5' }]}>
+                <Ionicons name="phone-portrait-outline" size={20} color={colors.success} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.menuText, { color: colors.text }]}>Thiết bị & Phiên đăng nhập</Text>
+                <Text style={{ fontSize: 10, color: colors.textMuted }}>
+                  Xem thiết bị đang dùng & đăng xuất từ xa
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+            </TouchableOpacity>
+          )}
+
           {/* Live Chat & AI Bot */}
           <TouchableOpacity
             style={[styles.menuItem, { borderBottomColor: colors.border }]}

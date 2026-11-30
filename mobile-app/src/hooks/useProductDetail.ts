@@ -68,7 +68,11 @@ export const useProductDetail = (slug: string, initialProduct?: Product) => {
           }
         }
       })
-      .catch((err) => console.error('Lỗi khi tải chi tiết sản phẩm:', err))
+      .catch((err) => {
+        if (err?.response?.status !== 401) {
+          console.error('Lỗi khi tải chi tiết sản phẩm:', err);
+        }
+      })
       .finally(() => {
         if (isMounted) setLoading(false);
       });

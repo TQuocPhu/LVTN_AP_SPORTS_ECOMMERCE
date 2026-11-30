@@ -1,5 +1,5 @@
 import { apiClient } from '../services/apiClient';
-import { ApiResponse, CustomerLoginResponse, GoogleLoginPayload, User } from '../types';
+import { ApiResponse, CustomerLoginResponse, GoogleLoginPayload, User, UserSession } from '../types';
 
 /**
  * Controller (FE Mobile) điều phối các yêu cầu xác thực khách hàng tới Backend Controller.
@@ -58,6 +58,32 @@ export const authController = {
     phone?: string;
   }): Promise<ApiResponse<User>> {
     const res = await apiClient.post<ApiResponse<User>>('/customer/auth/register', data);
+    return res.data;
+  },
+
+  /**
+   * Lấy danh sách các thiết bị đang đăng nhập
+   */
+  async getActiveSessions(): Promise<ApiResponse<UserSession[]>> {
+    const res = await apiClient.get<ApiResponse<UserSession[]>>('/customer/auth/sessions');
+    return res.data;
+  },
+
+  /**
+   * Đăng xuất từ xa khỏi một thiết bị cụ thể
+   */
+  async revokeSession(deviceToken: string): Promise<ApiResponse<void>> {
+    const res = await apiClient.delete<ApiResponse<void>>(
+      `/customer/auth/sessions/${encodeURIComponent(deviceToken)}`
+    );
+    return res.data;
+  },
+
+  /**
+   * Đăng xuất từ xa khỏi tất cả các thiết bị khác (giữ lại thiết bị hiện tại)
+   */
+  async revokeOtherSessions(): Promise<ApiResponse<void>> {
+    const res = await apiClient.delete<ApiResponse<void>>('/customer/auth/sessions/others');
     return res.data;
   },
 
