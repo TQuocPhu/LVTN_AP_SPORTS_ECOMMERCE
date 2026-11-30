@@ -3,18 +3,21 @@
 import { useAuth } from '@/hooks/useAuth';
 import { useProfile, ProfileActiveTab } from '@/hooks/useProfile';
 import { useAddresses } from '@/hooks/useAddresses';
+import { useAccountSessions } from '@/hooks/useAccountSessions';
 
 import PageHeaderBanner from '@/components/ui/PageHeaderBanner';
 import AccountOverviewTab from './AccountOverviewTab';
 import AccountInfoTab from './AccountInfoTab';
 import ChangePasswordTab from './ChangePasswordTab';
 import ShippingAddressesTab from './ShippingAddressesTab';
+import AccountSessionsTab from './AccountSessionsTab';
 
 import {
   User,
   UserCheck,
   Lock,
   MapPin,
+  Smartphone,
   LogOut,
   Loader2,
 } from 'lucide-react';
@@ -53,6 +56,20 @@ export default function AccountPageShell() {
     setDefaultAddress,
   } = useAddresses();
 
+  const {
+    sessions,
+    loading: sessionsLoading,
+    revoking: sessionsRevoking,
+    confirmTarget: sessionConfirmTarget,
+    otherDevicesCount,
+    fetchSessions,
+    openConfirmRevokeOne,
+    openConfirmRevokeOthers,
+    closeConfirmModal: closeSessionConfirmModal,
+    handleConfirmRevoke,
+    formatSessionTime,
+  } = useAccountSessions(activeTab === 'sessions');
+
   const navItems: {
     id: string;
     key: ProfileActiveTab;
@@ -82,6 +99,12 @@ export default function AccountPageShell() {
       key: 'addresses',
       label: 'Địa chỉ giao hàng',
       icon: MapPin,
+    },
+    {
+      id: 'tab-nav-sessions',
+      key: 'sessions',
+      label: 'Thiết bị đăng nhập',
+      icon: Smartphone,
     },
   ];
 
@@ -173,6 +196,22 @@ export default function AccountPageShell() {
                     onUpdateAddress={updateAddress}
                     onDeleteAddress={deleteAddress}
                     onSetDefaultAddress={setDefaultAddress}
+                  />
+                )}
+
+                {activeTab === 'sessions' && (
+                  <AccountSessionsTab
+                    sessions={sessions}
+                    loading={sessionsLoading}
+                    revoking={sessionsRevoking}
+                    confirmTarget={sessionConfirmTarget}
+                    otherDevicesCount={otherDevicesCount}
+                    onRefresh={fetchSessions}
+                    onRequestRevokeOne={openConfirmRevokeOne}
+                    onRequestRevokeOthers={openConfirmRevokeOthers}
+                    onCloseConfirm={closeSessionConfirmModal}
+                    onConfirmRevoke={handleConfirmRevoke}
+                    formatSessionTime={formatSessionTime}
                   />
                 )}
               </div>

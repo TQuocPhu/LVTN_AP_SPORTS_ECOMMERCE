@@ -81,6 +81,13 @@ export const authController = {
   },
 
   /**
+   * Đăng xuất khỏi tất cả các thiết bị khác (giữ lại thiết bị hiện tại).
+   */
+  async revokeOtherSessions(): Promise<ApiResponse<void>> {
+    return apiClient.delete<ApiResponse<void>>('/customer/auth/sessions/others');
+  },
+
+  /**
    * Lấy thông tin User hiện tại từ Session Cookie (ẩn toast lỗi nếu chưa đăng nhập, timeout 4s).
    */
   async getCurrentUser(): Promise<ApiResponse<UserResponse>> {

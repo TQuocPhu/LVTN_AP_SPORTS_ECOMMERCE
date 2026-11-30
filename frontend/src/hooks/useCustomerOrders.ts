@@ -3,6 +3,7 @@ import { OrderResponse } from '@/types/order';
 import { customerOrderController } from '@/controllers/customer-order-controller';
 import { orderController } from '@/controllers/order-controller';
 import { useCart } from '@/context/CartContext';
+import { useRequireCustomerAuth } from '@/hooks/useRequireCustomerAuth';
 import { useDebouncedSearch } from '@/hooks/useDebouncedSearch';
 import { calculateRealTimeProgress } from '@/utils/logistics-sync';
 import { calculateOrderDistanceKm } from '@/utils/geo-distance';
@@ -27,6 +28,7 @@ export type CustomerOrderStatusTab =
   | 'returned';
 
 export function useCustomerOrders() {
+  useRequireCustomerAuth();
   const { refreshCart } = useCart();
   const [orders, setOrders] = useState<OrderResponse[]>([]);
   const [loading, setLoading] = useState<boolean>(true);

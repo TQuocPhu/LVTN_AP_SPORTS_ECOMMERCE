@@ -1,12 +1,14 @@
 import { useState, useEffect, useCallback } from 'react';
 import { orderController } from '@/controllers/order-controller';
 import { customerOrderController } from '@/controllers/customer-order-controller';
+import { useRequireCustomerAuth } from '@/hooks/useRequireCustomerAuth';
 import { OrderResponse } from '@/types/order';
 import { DeliveryReview } from '@/types/delivery-review';
 import { calculateRealTimeProgress } from '@/utils/logistics-sync';
 import { calculateOrderDistanceKm } from '@/utils/geo-distance';
 
 export function useCustomerOrderTracking(orderCode: string) {
+  useRequireCustomerAuth();
   const [order, setOrder] = useState<OrderResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);

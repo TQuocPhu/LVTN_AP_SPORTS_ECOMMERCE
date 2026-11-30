@@ -5,10 +5,11 @@ import { useRouter } from 'next/navigation';
 import { profileController } from '@/controllers/profile-controller';
 import { UserProfile, UpdateProfileRequest, ChangePasswordRequest } from '@/types/profile';
 import { useAuth } from '@/hooks/useAuth';
+import { useRequireCustomerAuth } from '@/hooks/useRequireCustomerAuth';
 import { isApiError } from '@/services/api-client';
 import { toast } from 'sonner';
 
-export type ProfileActiveTab = 'overview' | 'info' | 'password' | 'addresses';
+export type ProfileActiveTab = 'overview' | 'info' | 'password' | 'addresses' | 'sessions';
 
 /**
  * Custom Hook quản lý Hồ sơ cá nhân và điều hướng Tab trên trang Tài khoản (AccountPageShell).
@@ -19,6 +20,8 @@ export type ProfileActiveTab = 'overview' | 'info' | 'password' | 'addresses';
 export function useProfile() {
   const router = useRouter();
   const { user, refetchUser, logout } = useAuth();
+  // Bảo vệ trang /profile: tự động chuyển về /login nếu chưa đăng nhập hoặc vừa đăng xuất
+  useRequireCustomerAuth();
 
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState<boolean>(true);

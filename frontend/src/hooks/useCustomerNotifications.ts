@@ -19,6 +19,7 @@ import {
   MailOpen
 } from 'lucide-react';
 import { useNotificationContext } from '@/context/NotificationContext';
+import { useRequireCustomerAuth } from '@/hooks/useRequireCustomerAuth';
 import { NotificationPayload } from '@/hooks/useWebSocket';
 
 export type CustomerNotificationTab = 
@@ -40,6 +41,7 @@ export interface ActionMeta {
 }
 
 export function useCustomerNotifications() {
+  useRequireCustomerAuth();
   const router = useRouter();
   const { notifications, unreadCount, markAsRead, markAllAsRead } = useNotificationContext();
   const [activeTab, setActiveTab] = useState<CustomerNotificationTab>('ALL');

@@ -41,7 +41,7 @@ export function WishlistProvider({ children }: { children: React.ReactNode }) {
   const [wishlistItems, setWishlistItems] = useState<WishlistResponse[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
-  // Read LocalStorage for guest users
+  // Read LocalStorage for guest users (luôn reset nếu không có dữ liệu guest để tránh lộ dữ liệu user cũ sau khi đăng xuất)
   const loadGuestWishlist = useCallback(() => {
     if (typeof window === "undefined") return;
     try {
@@ -50,12 +50,17 @@ export function WishlistProvider({ children }: { children: React.ReactNode }) {
       if (savedIds) {
         const parsedIds: number[] = JSON.parse(savedIds);
         setWishlistProductIds(new Set(parsedIds));
+      } else {
+        setWishlistProductIds(new Set());
       }
       if (savedItems) {
         setWishlistItems(JSON.parse(savedItems));
+      } else {
+        setWishlistItems([]);
       }
     } catch {
-      // Fallback
+      setWishlistProductIds(new Set());
+      setWishlistItems([]);
     }
   }, []);
 
@@ -87,6 +92,17 @@ export function WishlistProvider({ children }: { children: React.ReactNode }) {
       setIsLoading(false);
     }
   }, [user, loadBackendWishlist, loadGuestWishlist]);
+
+  // Xóa sạch danh sách yêu thích trong bộ nhớ ngay lập tức khi có sự kiện đăng xuất
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const handleLogoutEvent = () => {
+      setWishlistProductIds(new Set());
+      setWishlistItems([]);
+    };
+    window.addEventListener("auth:logout", handleLogoutEvent);
+    return () => window.removeEventListener("auth:logout", handleLogoutEvent);
+  }, []);
 
   const isInWishlist = useCallback(
     (productId: number): boolean => {

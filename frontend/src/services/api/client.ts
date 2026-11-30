@@ -41,6 +41,9 @@ function clearSessionAndRedirect(currentPath: string, endpoint: string) {
       window.location.href = `/demo/login?reason=session_expired&callbackUrl=${encodeURIComponent(currentPath)}`;
     } else if (currentPath.startsWith("/admin") && currentPath !== "/admin/login") {
       window.location.href = `/admin/login?reason=session_expired&callbackUrl=${encodeURIComponent(currentPath)}`;
+    } else if (currentPath.startsWith("/demo") || currentPath.startsWith("/admin")) {
+      // Đang ở trang login của /demo hoặc /admin -> không phát sự kiện session_revoked của khách hàng
+      return;
     } else {
       const isProtectedRoute = [
         "/profile",
@@ -48,7 +51,10 @@ function clearSessionAndRedirect(currentPath: string, endpoint: string) {
         "/orders",
         "/checkout",
         "/notifications",
+        "/wishlist",
       ].some((p) => currentPath.startsWith(p));
+      // Phát sự kiện đồng bộ AuthContext & Navbar ngay lập tức nếu phiên bị thu hồi từ xa
+      window.dispatchEvent(new CustomEvent("auth:session_revoked"));
       if (isProtectedRoute) {
         window.location.href = `/login?reason=session_expired&callbackUrl=${encodeURIComponent(currentPath)}`;
       }
@@ -187,6 +193,25 @@ export async function apiClient<T>(
           // Chỉ xóa phiên & chuyển hướng Login khi máy chủ thực sự từ chối xác thực (401/403).
           if (refreshRes.status === 401 || refreshRes.status === 403) {
             clearSessionAndRedirect(currentPath, endpoint);
+            // Nếu là GET request công khai (xem sản phẩm, danh mục...), gọi lại 1 lần dưới quyền khách vãng lai
+            const isPublicGet =
+              (!options.method || options.method.toUpperCase() === "GET") &&
+              !endpoint.includes("/admin/") &&
+              !endpoint.includes("/demo/") &&
+              !endpoint.includes("/customer/auth/") &&
+              !endpoint.includes("/customer/orders") &&
+              !endpoint.includes("/customer/profile") &&
+              !endpoint.includes("/customer/cart") &&
+              !endpoint.includes("/customer/wishlist") &&
+              !endpoint.includes("/customer/notifications");
+            if (isPublicGet) {
+              const guestHeaders = { ...headers };
+              delete (guestHeaders as Record<string, string>).Authorization;
+              response = await fetch(`${BASE_URL}${endpoint}`, {
+                ...config,
+                headers: guestHeaders,
+              });
+            }
           }
         }
       } catch {
@@ -285,7 +310,7 @@ export async function apiClient<T>(
     (options as ApiClientOptions).showSuccessToast ?? method !== "GET";
 
   if (shouldShowSuccess && data.message && typeof window !== "undefined") {
-    toast.success(data.message);
+    toast.success(data.message, { id: data.message });
   }
 
   return data;

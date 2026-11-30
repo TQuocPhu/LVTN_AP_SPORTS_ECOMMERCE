@@ -14,11 +14,26 @@ import { WishlistGrid } from './WishlistGrid';
  * 3. WishlistCard: Thẻ từng sản phẩm yêu thích kèm nút Xem sản phẩm & Xóa
  */
 export default function WishlistPageContentUI() {
-  const { wishlistItems, wishlistCount, isLoading, removeFromWishlist } = useWishlist();
+  const { wishlistItems, wishlistCount, isLoading, isCheckingAuth, removeFromWishlist } =
+    useWishlist({ requireAuth: true });
 
   const handleRemove = async (productId: number) => {
     await removeFromWishlist(productId);
   };
+
+  if (isCheckingAuth) {
+    return (
+      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 transition-colors duration-300">
+        <main className="max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-14">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6 animate-pulse">
+            {[1, 2, 3, 4].map((n) => (
+              <div key={n} className="h-80 bg-slate-200 dark:bg-slate-800 rounded-3xl" />
+            ))}
+          </div>
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 transition-colors duration-300">

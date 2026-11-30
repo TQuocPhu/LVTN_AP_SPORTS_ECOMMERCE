@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { useCart } from '@/context/CartContext';
+import { useRequireCustomerAuth } from '@/hooks/useRequireCustomerAuth';
 import { checkoutController } from '@/controllers/checkout-controller';
 import { voucherController } from '@/controllers/voucher-controller';
 import { locationController } from '@/controllers/location-controller';
@@ -80,6 +81,7 @@ export interface UseCheckoutReturn {
  * Không chứa bất kỳ UI rendering code nào, tuân thủ Clean Architecture 4 tầng.
  */
 export function useCheckout(): UseCheckoutReturn {
+  useRequireCustomerAuth();
   const router = useRouter();
   const { selectedItems, selectedTotalPrice, isLoading: loadingCart, refreshCart } = useCart();
 

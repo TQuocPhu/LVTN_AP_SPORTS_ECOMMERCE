@@ -18,6 +18,7 @@ import {
 } from "@/types/auth";
 import { getCookie, setCookie, eraseCookie } from "@/services/api/cookies";
 import { isAuthRejectionError } from "@/services/api-client";
+import { toast } from "sonner";
 
 /**
  * Shape của Auth Context – chia sẻ toàn app qua Provider
@@ -120,7 +121,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   // Lấy user hiện tại từ Cookie – chạy 1 lần khi app khởi động hoặc khi chủ động refetch
   const fetchCurrentUser = useCallback(async (isInitial = false) => {
-    if (typeof window !== "undefined" && window.location.pathname.startsWith("/demo")) {
+    if (
+      typeof window !== "undefined" &&
+      (window.location.pathname.startsWith("/demo") || window.location.pathname.startsWith("/admin"))
+    ) {
       setLoading(false);
       return;
     }
@@ -198,8 +202,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     }, 20 * 60 * 1000);
 
+    // Lắng nghe sự kiện phiên bị thu hồi từ xa (401) để đồng bộ Navbar & Context ngay lập tức
+    const handleSessionRevoked = () => {
+      if (userRef.current) {
+        setUser(null);
+        clearClientSessionFlags();
+        window.dispatchEvent(new CustomEvent("auth:logout"));
+        fetch("/api/auth/clear-cookies", { method: "POST", credentials: "include" }).catch(() => {});
+        toast.info("Phiên đăng nhập đã kết thúc. Vui lòng đăng nhập lại.", {
+          id: "session-revoked",
+        });
+      }
+    };
+    window.addEventListener("auth:session_revoked", handleSessionRevoked);
+
     return () => {
       clearInterval(intervalId);
+      window.removeEventListener("auth:session_revoked", handleSessionRevoked);
     };
   }, [fetchCurrentUser, proactiveRefresh]);
 
