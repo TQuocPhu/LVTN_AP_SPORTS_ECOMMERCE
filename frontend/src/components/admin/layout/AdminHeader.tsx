@@ -4,12 +4,14 @@ import React from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useAdminAuth } from '@/hooks/useAdminAuth';
-import { LogOut, User, Shield } from 'lucide-react';
+import { useVietnamClock } from '@/hooks/useVietnamClock';
+import { LogOut, User, Shield, Clock } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import NotificationBell from '@/components/layout/NotificationBell';
 
 export default function AdminHeader() {
   const { user, logout } = useAdminAuth();
+  const { timeText, dateText, isReady } = useVietnamClock();
   const router = useRouter();
 
   const handleLogout = async () => {
@@ -72,6 +74,26 @@ export default function AdminHeader() {
 
       {/* User info & Actions */}
       <div className="flex items-center space-x-4">
+        {/* Đồng hồ thời gian thực hệ thống chuẩn giờ Việt Nam (TP.HCM / Hà Nội - UTC+7) */}
+        <div
+          className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200/90 text-xs shadow-2xs"
+          title="Thời gian thực hệ thống (Múi giờ Việt Nam - Asia/Ho_Chi_Minh)"
+        >
+          <Clock className="w-3.5 h-3.5 text-orange-500 shrink-0" />
+          <span className="font-mono font-extrabold text-slate-800 tabular-nums">
+            {timeText}
+          </span>
+          {isReady && (
+            <>
+              <span className="text-slate-300">|</span>
+              <span className="font-medium text-slate-500">{dateText}</span>
+            </>
+          )}
+          <span className="px-1.5 py-0.5 rounded-md bg-orange-50 text-orange-600 font-bold text-[10px] border border-orange-200/70">
+            VN
+          </span>
+        </div>
+
         {/* Chuông thông báo */}
         <div className="mr-2">
           <NotificationBell noBorder={true} />
