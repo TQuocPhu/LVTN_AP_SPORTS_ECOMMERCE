@@ -489,14 +489,6 @@ public class AdminOrderServiceImpl implements AdminOrderService {
             );
         }
 
-        // Không cho phép phát hành E-Invoice đối với đơn đã hủy hoặc lỗi thanh toán
-        if (order.getStatus() == OrderStatus.cancelled || order.getStatus() == OrderStatus.payment_failed) {
-            throw new AppException(
-                    "Không thể phát hành Hóa đơn điện tử cho đơn hàng đang ở trạng thái " + order.getStatus().getValue() + ".",
-                    HttpStatus.BAD_REQUEST
-            );
-        }
-
         AdminOrderDetailResponse detail = mapToAdminOrderDetailResponse(order);
         String targetEmail = detail.getCustomerEmail();
         if (targetEmail == null || targetEmail.isBlank()) {
