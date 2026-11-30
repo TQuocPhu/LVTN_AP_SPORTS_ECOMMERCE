@@ -67,7 +67,7 @@ export const SYSTEM_SERVICES_LIST: SystemServiceItem[] = [
     id: 'warranty-exchange',
     title: 'Đổi Size Nhanh & Bảo Hành Chính Hãng',
     description:
-      'Cam kết 100% hàng chính hãng có chứng từ CO/CQ. Hỗ trợ đổi size giày/trang phục trong 7–30 ngày và bảo hành keo, đế theo chính sách tiêu chuẩn của AP Sports.',
+      'Cam kết 100% hàng chính hãng có chứng từ CO/CQ. Hỗ trợ đổi size giày/trang phục trong 7 ngày và bảo hành keo, đế theo chính sách tiêu chuẩn của AP Sports.',
     badge: 'Cam kết 100%',
     iconName: 'refreshCw',
     accentClass: 'text-amber-600 dark:text-amber-400',

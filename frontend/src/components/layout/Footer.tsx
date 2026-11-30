@@ -73,7 +73,7 @@ export default function Footer() {
               { href: '/services', label: 'Dịch vụ hệ thống AP Sports' },
               { href: '/faq', label: 'Câu hỏi thường gặp (FAQ)' },
               { href: '/shipping-policy', label: 'Chính sách giao hàng' },
-              { href: '/return-policy', label: 'Chính sách đổi trả 30 ngày' },
+              { href: '/return-policy', label: 'Chính sách đổi trả 7 ngày' },
               { href: '/contact', label: 'Gửi liên hệ hỗ trợ' },
             ].map((item) => (
               <li key={item.href}>

@@ -60,7 +60,7 @@ export default function MembershipBenefitsSection() {
                 <div className="flex items-start space-x-3 p-3.5 rounded-xl border border-slate-200 dark:border-slate-800/80 bg-slate-50/90 dark:bg-slate-900/60 backdrop-blur transition-colors duration-300">
                   <RefreshCw className="w-6 h-6 text-orange-600 dark:text-orange-400 shrink-0 mt-0.5" />
                   <div>
-                    <h4 className="font-bold text-slate-900 dark:text-white text-xs uppercase">30 NGÀY ĐỔI TRẢ</h4>
+                    <h4 className="font-bold text-slate-900 dark:text-white text-xs uppercase">7 NGÀY ĐỔI TRẢ</h4>
                     <p className="text-[11px] text-slate-500 dark:text-slate-400">Đổi size & mẫu mã hoàn toàn miễn phí</p>
                   </div>
                 </div>

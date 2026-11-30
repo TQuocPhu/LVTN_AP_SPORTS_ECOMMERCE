@@ -234,7 +234,7 @@ export default function HomeFaqSection() {
                 </li>
                 <li className="flex items-center gap-2">
                   <CheckCircle2 className="w-3.5 h-3.5 text-orange-500 shrink-0" />
-                  <span>Miễn phí đổi size tận nhà 30 ngày</span>
+                  <span>Miễn phí đổi size tận nhà 7 ngày</span>
                 </li>
                 <li className="flex items-center gap-2">
                   <CheckCircle2 className="w-3.5 h-3.5 text-orange-500 shrink-0" />

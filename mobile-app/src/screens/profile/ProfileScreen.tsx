@@ -215,7 +215,7 @@ export const ProfileScreen: React.FC = () => {
             onPress={() =>
               appAlert(
                 'Chính sách đổi trả',
-                'Hỗ trợ đổi size và đổi trả hàng trong vòng 30 ngày kể từ ngày nhận hàng với sản phẩm còn nguyên tem mác.'
+                'Hỗ trợ đổi size và đổi trả hàng trong vòng 7 ngày kể từ ngày nhận hàng với sản phẩm còn nguyên tem mác.'
               )
             }
           >

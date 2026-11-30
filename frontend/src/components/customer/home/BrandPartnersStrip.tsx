@@ -20,7 +20,7 @@ const HIGHLIGHT_METRICS = [
   },
   {
     icon: RotateCcw,
-    title: '30 NGÀY ĐỔI SIZE MIỄN PHÍ',
+    title: '7 NGÀY ĐỔI SIZE MIỄN PHÍ',
     desc: 'Yên tâm mua sắm không lo lệch cỡ',
     color: 'text-cyan-500',
     bg: 'bg-cyan-500/10 border-cyan-500/20',

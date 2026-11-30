@@ -42,7 +42,7 @@ export interface BrandStatItem {
   id: string;
   /** Định danh icon để Component ánh xạ sang biểu tượng SVG tương ứng */
   iconKey: 'users' | 'shield-award' | 'refresh-clock' | 'headset';
-  /** Chuỗi giá trị hiển thị mục tiêu (ví dụ: '15,000+', '100%', '30 Ngày', '24/7') */
+  /** Chuỗi giá trị hiển thị mục tiêu (ví dụ: '15,000+', '100%', '7 Ngày', '24/7') */
   targetText: string;
   /** Tiêu đề ngắn gọn của con số thống kê */
   label: string;
@@ -86,7 +86,7 @@ const BRAND_STATS_CONFIG: readonly BrandStatItem[] = [
   {
     id: 'stat-return-days',
     iconKey: 'refresh-clock',
-    targetText: '30 Ngày',
+    targetText: '7 Ngày',
     label: 'Đổi Size & Đổi Trả Linh Hoạt',
     subLabel: 'Hỗ trợ đổi size miễn phí tận nhà nhanh chóng, minh bạch',
   },
@@ -189,7 +189,7 @@ function buildStatTokens(stat: BrandStatItem, isAnimated: boolean): StatCharacte
 /**
  * Custom Hook quản lý câu chuyện thương hiệu và hiệu ứng cuộn từng chữ số 1 vòng mượt mà trong 3 giây.
  * Sử dụng IntersectionObserver để kích hoạt khi người dùng cuộn tới khối,
- * đảm bảo dừng chính xác tại các số 15,000+, 100%, 30 Ngày, 24/7.
+ * đảm bảo dừng chính xác tại các số 15,000+, 100%, 7 Ngày, 24/7.
  */
 export function useHomeBrandStory() {
   // Tham chiếu tới phần tử DOM của khối để theo dõi trạng thái cuộn màn hình

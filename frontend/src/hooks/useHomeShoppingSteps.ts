@@ -57,9 +57,9 @@ const SHOPPING_STEPS_DATA: readonly ShoppingStepItem[] = [
     stepNumber: '04',
     iconKey: 'truck-check',
     badge: 'AN TÂM NHẬN HÀNG',
-    title: 'Đồng Kiểm & Đổi Trả 30 Ngày',
+    title: 'Đồng Kiểm & Đổi Trả 7 Ngày',
     description:
-      'Khách hàng được quyền mở hộp kiểm tra đúng mẫu mã, kích cỡ và phụ kiện tặng kèm cùng bưu tá trước khi thanh toán (COD). Hỗ trợ đổi size miễn phí tận nhà trong 30 ngày.',
+      'Khách hàng được quyền mở hộp kiểm tra đúng mẫu mã, kích cỡ và phụ kiện tặng kèm cùng bưu tá trước khi thanh toán (COD). Hỗ trợ đổi size miễn phí tận nhà trong 7 ngày.',
     highlightText: 'Đổi size nhanh gọn không cần ra bưu cục',
   },
 ];

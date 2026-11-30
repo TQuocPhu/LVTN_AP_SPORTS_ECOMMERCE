@@ -15,14 +15,14 @@ export const QUICK_PROMPTS = [
   '⚽ Tư vấn giày đá bóng sân cỏ nhân tạo',
   '🏸 Cách chọn vợt cầu lông cho người mới',
   '🥋 Bảng size võ phục Karate chuẩn',
-  '📦 Chính sách đổi size miễn phí 30 ngày',
+  '📦 Chính sách đổi size miễn phí 7 ngày',
 ];
 
 const BOT_KNOWLEDGE: Record<string, string> = {
   '⚽': 'Dạ đối với sân cỏ nhân tạo Việt Nam, bạn nên chọn đế đinh dăm TF (Turf) để bám sân tốt và giảm chấn cổ chân. Các mẫu hot nhất tại AP Sports gồm Nike Mercurial Vapor và Mizuno Morelia Neo Pro TF ạ!',
   '🏸': 'Người mới chơi cầu lông nên ưu tiên vợt thân dẻo, trọng lượng 4U (80-84g), điểm cân bằng công thủ toàn diện (285-295mm) và lực căng lưới 9.5kg - 10.5kg để dễ vung vợt và không đau cổ tay.',
   '🥋': 'Võ phục Karate Kata/Kumite chuẩn AP Sports được may bằng vải Kaki cotton 100% thoáng khí, đường may 8 kim gia cố viền. Nếu bạn cao 1m65 - 1m70 nặng dưới 65kg hãy chọn size số 4 hoặc 5 nhé.',
-  '📦': 'AP Sports hỗ trợ đổi trả size hoặc mẫu miễn phí trong 30 ngày đầu tiên nếu sản phẩm còn nguyên tem mác, hộp và chưa qua thi đấu thực tế ngoài sân cỏ.',
+  '📦': 'AP Sports hỗ trợ đổi trả size hoặc mẫu miễn phí trong 7 ngày đầu tiên nếu sản phẩm còn nguyên tem mác, hộp và chưa qua thi đấu thực tế ngoài sân cỏ.',
 };
 
 export const useSupportChat = () => {

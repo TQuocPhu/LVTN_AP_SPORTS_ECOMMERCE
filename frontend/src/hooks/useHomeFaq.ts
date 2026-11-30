@@ -40,7 +40,7 @@ export interface HomeFaqItem {
 const FAQ_CATEGORIES: readonly FaqCategoryOption[] = [
   { key: 'ALL', label: 'Tất cả chủ đề câu hỏi (04)' },
   { key: 'SIZE_TECH', label: 'Chủ đề: Chọn Size & Kỹ Thuật' },
-  { key: 'RETURN_COD', label: 'Chủ đề: Đồng Kiểm & Đổi Trả 30 Ngày' },
+  { key: 'RETURN_COD', label: 'Chủ đề: Đồng Kiểm & Đổi Trả 7 Ngày' },
   { key: 'PAYMENT_WARRANTY', label: 'Chủ đề: Thanh Toán & Bảo Hành' },
 ];
 
@@ -62,12 +62,12 @@ const HOME_FAQ_ITEMS: readonly HomeFaqItem[] = [
   {
     id: 'faq-cod-and-return',
     categoryKey: 'RETURN_COD',
-    badgeText: 'ĐỒNG KIỂM COD & ĐỔI TRẢ 30 NGÀY',
+    badgeText: 'ĐỒNG KIỂM COD & ĐỔI TRẢ 7 NGÀY',
     question:
       'Tôi có được mở hộp kiểm tra hàng trước khi thanh toán (COD) và đổi size nếu không vừa không?',
     answer:
-      'Hoàn toàn ĐƯỢC. 100% đơn hàng xuất kho AP WMS cho phép mở hộp kiểm tra đúng mẫu, đúng size, nguyên tem chống giả cùng bưu tá trước khi thanh toán. Nếu mang chưa vừa, AP Sports hỗ trợ bưu tá đến tận nhà đổi size miễn phí trong vòng 30 ngày.',
-    keyTakeaway: 'Được mở hộp đồng kiểm khi nhận hàng & đổi size tận nhà miễn phí 30 ngày.',
+      'Hoàn toàn ĐƯỢC. 100% đơn hàng xuất kho AP WMS cho phép mở hộp kiểm tra đúng mẫu, đúng size, nguyên tem chống giả cùng bưu tá trước khi thanh toán. Nếu mang chưa vừa, AP Sports hỗ trợ bưu tá đến tận nhà đổi size miễn phí trong vòng 7 ngày.',
+    keyTakeaway: 'Được mở hộp đồng kiểm khi nhận hàng & đổi size tận nhà miễn phí 7 ngày.',
   },
   {
     id: 'faq-vnpay-security',
