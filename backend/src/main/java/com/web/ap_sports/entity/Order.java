@@ -114,6 +114,14 @@ public class Order {
     @Column(name = "packed_at")
     private LocalDateTime packedAt;
 
+    // Cờ đánh dấu và thời điểm phát hành Hóa đơn điện tử E-Invoice (chống phát hành trùng)
+    @Builder.Default
+    @Column(name = "einvoice_sent", nullable = false, columnDefinition = "boolean default false")
+    private Boolean einvoiceSent = false;
+
+    @Column(name = "einvoice_sent_at")
+    private LocalDateTime einvoiceSentAt;
+
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
@@ -123,6 +131,7 @@ public class Order {
         if (shippingFee == null) shippingFee = BigDecimal.ZERO;
         if (discountAmount == null) discountAmount = BigDecimal.ZERO;
         if (packVerified == null) packVerified = false;
+        if (einvoiceSent == null) einvoiceSent = false;
         createdAt = LocalDateTime.now();
         updatedAt = LocalDateTime.now();
     }

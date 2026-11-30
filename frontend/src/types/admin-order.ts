@@ -86,6 +86,8 @@ export interface AdminOrderDetail {
   packVerified?: boolean;
   packedByName?: string;
   packedAt?: string;
+  einvoiceSent?: boolean;
+  einvoiceSentAt?: string | null;
   items: OrderItem[];
   statusHistories?: OrderStatusHistoryItem[];
 

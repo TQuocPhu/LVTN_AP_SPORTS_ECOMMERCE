@@ -16,7 +16,9 @@ export function useAdminOrderDetailModal({
   order,
   onStatusUpdated,
 }: UseAdminOrderDetailModalParams) {
-  const [einvoiceSent, setEinvoiceSent] = useState<boolean>(false);
+  // Đồng bộ cờ đã phát hành E-Invoice từ dữ liệu Backend để giữ trạng thái sau khi F5
+  const [einvoiceSent, setEinvoiceSent] = useState<boolean>(Boolean(order?.einvoiceSent));
+  const [sendingEinvoice, setSendingEinvoice] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [updatingStatus, setUpdatingStatus] = useState<boolean>(false);
   const [refunding, setRefunding] = useState<boolean>(false);
@@ -24,9 +26,10 @@ export function useAdminOrderDetailModal({
   const [simProgress, setSimProgress] = useState<number>(0);
   const [isScannerActive, setIsScannerActive] = useState<boolean>(false);
 
-  // Synchronize localOrder when prop order changes
+  // Synchronize localOrder và trạng thái E-Invoice when prop order changes
   useEffect(() => {
     setLocalOrder(order);
+    setEinvoiceSent(Boolean(order?.einvoiceSent));
   }, [order]);
 
   const currentOrder = localOrder || order;
@@ -59,10 +62,17 @@ export function useAdminOrderDetailModal({
   }, [currentOrder?.status, currentOrder?.updatedAt]);
 
   const handleSendEinvoice = useCallback(async () => {
-    if (!currentOrder?.id) return;
+    // Chặn gửi trùng khi đang xử lý hoặc đơn đã phát hành E-Invoice trước đó
+    if (!currentOrder?.id || einvoiceSent || sendingEinvoice) return;
     try {
-      setEinvoiceSent(true);
+      setSendingEinvoice(true);
       await adminOrderController.sendEInvoice(currentOrder.id);
+      setEinvoiceSent(true);
+      setLocalOrder((prev) =>
+        prev
+          ? { ...prev, einvoiceSent: true, einvoiceSentAt: new Date().toISOString() }
+          : prev
+      );
       setToastMessage(
         `Đã phát hành và gửi Hóa đơn điện tử E-Invoice thành công tới ${
           currentOrder?.customerEmail || 'email khách hàng'
@@ -72,11 +82,12 @@ export function useAdminOrderDetailModal({
         setToastMessage(null);
       }, 5000);
     } catch (err: any) {
-      setEinvoiceSent(false);
       setToastMessage(err?.message || 'Không thể gửi Hóa đơn điện tử E-Invoice');
       setTimeout(() => setToastMessage(null), 4000);
+    } finally {
+      setSendingEinvoice(false);
     }
-  }, [currentOrder]);
+  }, [currentOrder, einvoiceSent, sendingEinvoice]);
 
   const handleUpdateStatus = useCallback(
     async (newStatus: OrderStatus, note?: string) => {
@@ -180,6 +191,7 @@ export function useAdminOrderDetailModal({
     currentOrder,
     setLocalOrder,
     einvoiceSent,
+    sendingEinvoice,
     toastMessage,
     setToastMessage,
     updatingStatus,

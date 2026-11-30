@@ -6,6 +6,7 @@ import jakarta.mail.internet.MimeMessage;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
@@ -328,19 +329,45 @@ public class EmailServiceImpl implements EmailService {
                 int qty = item.getQuantity() != null ? item.getQuantity() : 1;
                 java.math.BigDecimal itemTotal = unitPrice.multiply(java.math.BigDecimal.valueOf(qty));
 
+                String safeProductName = escapeHtml(item.getProductName() != null ? item.getProductName() : "Sản phẩm");
                 String variantInfo = "";
                 if (item.getColor() != null || item.getSize() != null) {
-                    variantInfo = String.format("<div style=\"font-size: 11px; color: #64748b;\">Phân loại: %s %s</div>",
-                            item.getColor() != null ? item.getColor() : "",
-                            item.getSize() != null ? item.getSize() : "").trim();
+                    String colorSafe = escapeHtml(item.getColor() != null ? item.getColor() : "");
+                    String sizeSafe = escapeHtml(item.getSize() != null ? item.getSize() : "");
+                    variantInfo = String.format("<div style=\"font-size: 11px; color: #64748b; margin-top: 2px;\">Phân loại: %s %s</div>",
+                            colorSafe,
+                            sizeSafe).trim();
+                }
+
+                // Hiển thị hình ảnh thumbnail sản phẩm (ưu tiên URL HTTPS Cloudinary, fallback ô chữ cái đầu)
+                String thumbHtml;
+                if (isSafeHttpUrl(item.getImage())) {
+                    thumbHtml = String.format(
+                            "<img src=\"%s\" alt=\"%s\" width=\"46\" height=\"46\" style=\"width: 46px; height: 46px; object-fit: cover; border-radius: 8px; border: 1px solid #e2e8f0; display: block;\" />",
+                            escapeHtml(item.getImage().trim()),
+                            safeProductName
+                    );
+                } else {
+                    String initial = safeProductName.isEmpty() ? "SP" : safeProductName.substring(0, 1).toUpperCase();
+                    thumbHtml = String.format(
+                            "<div style=\"width: 46px; height: 46px; border-radius: 8px; background-color: #fff7ed; border: 1px solid #fed7aa; color: #ea580c; font-weight: 800; font-size: 15px; line-height: 46px; text-align: center;\">%s</div>",
+                            initial
+                    );
                 }
 
                 itemsHtml.append(String.format("""
                     <tr style="border-bottom: 1px solid #f1f5f9;">
                         <td style="padding: 10px; text-align: center; color: #64748b; font-size: 13px;">%d</td>
                         <td style="padding: 10px; font-size: 13px; color: #0f172a;">
-                            <strong style="color: #1e293b;">%s</strong>
-                            %s
+                            <table cellspacing="0" cellpadding="0" border="0">
+                                <tr>
+                                    <td valign="middle" style="padding-right: 10px;">%s</td>
+                                    <td valign="middle">
+                                        <strong style="color: #1e293b;">%s</strong>
+                                        %s
+                                    </td>
+                                </tr>
+                            </table>
                         </td>
                         <td style="padding: 10px; text-align: center; font-size: 13px; color: #334155;">%d</td>
                         <td style="padding: 10px; text-align: right; font-size: 13px; color: #334155;">%s đ</td>
@@ -348,7 +375,8 @@ public class EmailServiceImpl implements EmailService {
                     </tr>
                     """,
                         idx++,
-                        item.getProductName() != null ? item.getProductName() : "Sản phẩm",
+                        thumbHtml,
+                        safeProductName,
                         variantInfo,
                         qty,
                         formatMoney(unitPrice),
@@ -368,9 +396,33 @@ public class EmailServiceImpl implements EmailService {
         String shipFeeStr = formatMoney(orderDetail.getShippingFee());
         String discountStr = formatMoney(orderDetail.getDiscountAmount());
         String finalTotalStr = formatMoney(orderDetail.getFinalAmount());
-        String paymentMethodStr = orderDetail.getPaymentMethod() != null ? orderDetail.getPaymentMethod().toUpperCase() : "COD";
+        String rawMethod = orderDetail.getPaymentMethod();
+        String paymentMethodStr = (rawMethod == null || rawMethod.isBlank() || "cash".equalsIgnoreCase(rawMethod.trim()) || "cod".equalsIgnoreCase(rawMethod.trim()))
+                ? "COD"
+                : rawMethod.trim().toUpperCase();
         String paymentStatusStr = "completed".equalsIgnoreCase(orderDetail.getPaymentStatus()) ? "ĐÃ THÀNH TOÁN" : "CHỜ THANH TOÁN (COD)";
         String issueDateStr = java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss"));
+
+        ClassPathResource logoResource = new ClassPathResource("static/images/ap-sports_logo.png");
+        boolean hasInlineLogo = logoResource.exists();
+        String brandHeaderHtml = hasInlineLogo
+                ? """
+                  <table cellspacing="0" cellpadding="0" border="0" style="margin-bottom: 6px;">
+                      <tr>
+                          <td valign="middle" style="padding-right: 10px;">
+                              <img src="cid:apSportsLogo" alt="AP Sports Store" width="48" height="48" style="width: 48px; height: 48px; object-fit: contain; display: block; border-radius: 8px;" />
+                          </td>
+                          <td valign="middle">
+                              <h2 style="color: #ea580c; margin: 0; font-size: 20px; font-weight: 900; letter-spacing: -0.5px;">AP SPORTS STORE</h2>
+                              <p style="margin: 2px 0 0 0; font-size: 11px; color: #64748b; font-weight: bold;">Hệ Thống Phân Phối Dụng Cụ Thể Thao Cao Cấp</p>
+                          </td>
+                      </tr>
+                  </table>
+                  """
+                : """
+                  <h2 style="color: #ea580c; margin: 0; font-size: 22px; font-weight: 900; letter-spacing: -0.5px;">⚡ AP SPORTS STORE</h2>
+                  <p style="margin: 4px 0 0 0; font-size: 12px; color: #64748b;">Hệ Thống Phân Phối Dụng Cụ Thể Thao Cao Cấp</p>
+                  """;
 
         String htmlTemplate = """
             <div style="font-family: Arial, Helvetica, sans-serif; max-width: 680px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px; background-color: #ffffff; color: #1e293b;">
@@ -378,8 +430,7 @@ public class EmailServiceImpl implements EmailService {
                 <table width="100%%" cellspacing="0" cellpadding="0" style="border-bottom: 2px solid #ea580c; padding-bottom: 16px; margin-bottom: 20px;">
                     <tr>
                         <td valign="top">
-                            <h2 style="color: #ea580c; margin: 0; font-size: 22px; font-weight: 900; letter-spacing: -0.5px;">⚡ AP SPORTS ENTERPRISE</h2>
-                            <p style="margin: 4px 0 0 0; font-size: 12px; color: #64748b;">Hệ Thống Phân Phối Dụng Cụ Thể Thao Cao Cấp</p>
+                            %s
                             <p style="margin: 2px 0 0 0; font-size: 11px; color: #94a3b8;">Khuôn viên II, ĐH Cần Thơ, Đường 3/2, Q. Ninh Kiều, TP. Cần Thơ</p>
                             <p style="margin: 2px 0 0 0; font-size: 11px; color: #94a3b8;">Hotline: 0988 776 655 | Email: invoice@apsports.com</p>
                         </td>
@@ -473,12 +524,13 @@ public class EmailServiceImpl implements EmailService {
                 </div>
             </div>
             """.formatted(
-                orderCode,
+                brandHeaderHtml,
+                escapeHtml(orderCode),
                 issueDateStr,
-                receiverName,
-                receiverPhone,
-                receiverAddress,
-                customerEmail,
+                escapeHtml(receiverName),
+                escapeHtml(receiverPhone),
+                escapeHtml(receiverAddress),
+                escapeHtml(customerEmail),
                 itemsHtml.toString(),
                 paymentMethodStr,
                 paymentStatusStr,
@@ -497,11 +549,38 @@ public class EmailServiceImpl implements EmailService {
             helper.setSubject("🧾 [AP SPORTS E-INVOICE] Hóa Đơn Điện Tử Đơn Hàng #" + orderCode);
             helper.setText(htmlTemplate, true);
 
+            // Đính kèm logo AP Sports dạng CID inline để Gmail/Outlook hiển thị trực tiếp không bị lỗi ảnh local
+            if (hasInlineLogo) {
+                helper.addInline("apSportsLogo", logoResource, "image/png");
+            }
+
             mailSender.send(message);
             log.info("Đã phát hành và gửi thành công Hóa đơn điện tử E-Invoice đơn #{} đến email {}", orderCode, customerEmail);
         } catch (Exception e) {
             log.warn("Không thể gửi email Hóa đơn điện tử qua SMTP ({}): {}", e.getMessage(), e.getClass().getName());
         }
+    }
+
+    /**
+     * Escape các ký tự HTML đặc biệt để chống HTML Injection trong mẫu Email.
+     */
+    private String escapeHtml(String input) {
+        if (input == null) return "";
+        return input
+                .replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;")
+                .replace("\"", "&quot;")
+                .replace("'", "&#39;");
+    }
+
+    /**
+     * Kiểm tra URL hình ảnh hợp lệ (chỉ cho phép http/https) trước khi nhúng vào Email HTML.
+     */
+    private boolean isSafeHttpUrl(String url) {
+        if (url == null) return false;
+        String trimmed = url.trim().toLowerCase();
+        return trimmed.startsWith("https://") || trimmed.startsWith("http://");
     }
 
     @Override

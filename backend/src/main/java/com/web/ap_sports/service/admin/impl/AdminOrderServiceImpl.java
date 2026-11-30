@@ -476,15 +476,41 @@ public class AdminOrderServiceImpl implements AdminOrderService {
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @Transactional
     public void sendEInvoice(Long id) {
-        AdminOrderDetailResponse detail = getAdminOrderById(id);
+        Order order = orderRepository.findById(id)
+                .orElseThrow(() -> new AppException("Không tìm thấy đơn hàng #" + id, HttpStatus.NOT_FOUND));
+
+        // Chặn phát hành trùng Hóa đơn điện tử nếu đơn đã xuất trước đó
+        if (Boolean.TRUE.equals(order.getEinvoiceSent())) {
+            throw new AppException(
+                    "Đơn hàng #" + order.getOrderCode() + " đã phát hành Hóa đơn điện tử E-Invoice trước đó.",
+                    HttpStatus.CONFLICT
+            );
+        }
+
+        // Không cho phép phát hành E-Invoice đối với đơn đã hủy hoặc lỗi thanh toán
+        if (order.getStatus() == OrderStatus.cancelled || order.getStatus() == OrderStatus.payment_failed) {
+            throw new AppException(
+                    "Không thể phát hành Hóa đơn điện tử cho đơn hàng đang ở trạng thái " + order.getStatus().getValue() + ".",
+                    HttpStatus.BAD_REQUEST
+            );
+        }
+
+        AdminOrderDetailResponse detail = mapToAdminOrderDetailResponse(order);
         String targetEmail = detail.getCustomerEmail();
         if (targetEmail == null || targetEmail.isBlank()) {
             throw new AppException("Đơn hàng #" + detail.getOrderCode() + " không có địa chỉ email nhận hóa đơn.", HttpStatus.BAD_REQUEST);
         }
+
         emailService.sendEInvoiceEmail(targetEmail, detail);
-        log.info("Admin đã kích hoạt gửi Hóa đơn điện tử E-Invoice cho đơn hàng #{}, email: {}", detail.getOrderCode(), targetEmail);
+
+        // Lưu vết đã phát hành E-Invoice xuống CSDL để khóa vĩnh viễn thao tác phát hành lại
+        order.setEinvoiceSent(true);
+        order.setEinvoiceSentAt(LocalDateTime.now());
+        orderRepository.save(order);
+
+        log.info("Admin đã phát hành Hóa đơn điện tử E-Invoice cho đơn hàng #{}, email: {}", detail.getOrderCode(), targetEmail);
     }
 
 
@@ -752,6 +778,8 @@ public class AdminOrderServiceImpl implements AdminOrderService {
                 .packVerified(Boolean.TRUE.equals(order.getPackVerified()))
                 .packedByName(order.getPackedBy() != null ? order.getPackedBy().getName() : null)
                 .packedAt(order.getPackedAt())
+                .einvoiceSent(Boolean.TRUE.equals(order.getEinvoiceSent()))
+                .einvoiceSentAt(order.getEinvoiceSentAt())
                 .items(itemResps)
                 .statusHistories(historyResps)
                 .createdAt(order.getCreatedAt())

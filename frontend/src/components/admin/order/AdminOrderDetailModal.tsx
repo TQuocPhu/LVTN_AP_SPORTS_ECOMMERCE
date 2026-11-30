@@ -48,6 +48,7 @@ export function AdminOrderDetailModal({
     currentOrder,
     setLocalOrder,
     einvoiceSent,
+    sendingEinvoice,
     toastMessage,
     setToastMessage,
     updatingStatus,
@@ -143,15 +144,39 @@ export function AdminOrderDetailModal({
             <button
               type="button"
               onClick={handleSendEinvoice}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-bold text-xs transition-all cursor-pointer shadow-xs ${
+              disabled={
+                einvoiceSent ||
+                sendingEinvoice ||
+                currentOrder?.status === 'cancelled' ||
+                currentOrder?.status === 'payment_failed'
+              }
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-bold text-xs transition-all shadow-xs ${
                 einvoiceSent
-                  ? 'bg-emerald-100 text-emerald-700 border border-emerald-300'
-                  : 'bg-orange-600 hover:bg-orange-700 text-white'
+                  ? 'bg-emerald-100 text-emerald-700 border border-emerald-300 cursor-not-allowed opacity-90'
+                  : sendingEinvoice ||
+                    currentOrder?.status === 'cancelled' ||
+                    currentOrder?.status === 'payment_failed'
+                  ? 'bg-slate-200 text-slate-500 border border-slate-300 cursor-not-allowed'
+                  : 'bg-orange-600 hover:bg-orange-700 text-white cursor-pointer'
               }`}
-              title="Gửi hóa đơn điện tử E-Invoice tới email khách hàng"
+              title={
+                einvoiceSent
+                  ? `Hóa đơn điện tử đã được phát hành${
+                      currentOrder?.einvoiceSentAt
+                        ? ` lúc ${formatDate(currentOrder.einvoiceSentAt)}`
+                        : ''
+                    }`
+                  : 'Gửi hóa đơn điện tử E-Invoice tới email khách hàng'
+              }
             >
               <FileText className="w-3.5 h-3.5" />
-              <span>{einvoiceSent ? 'Đã Phát E-Invoice' : 'Gửi Hóa Đơn Điện Tử'}</span>
+              <span>
+                {sendingEinvoice
+                  ? 'Đang gửi...'
+                  : einvoiceSent
+                  ? 'Đã Phát E-Invoice'
+                  : 'Gửi Hóa Đơn Điện Tử'}
+              </span>
             </button>
 
             <button

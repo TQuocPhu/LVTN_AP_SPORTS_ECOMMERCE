@@ -62,6 +62,8 @@ public class AdminOrderDetailResponse {
     private Boolean packVerified;
     private String packedByName;
     private LocalDateTime packedAt;
+    private Boolean einvoiceSent;
+    private LocalDateTime einvoiceSentAt;
     private List<OrderItemResponse> items;
     private List<OrderStatusHistoryResponse> statusHistories;
 
