@@ -127,6 +127,16 @@ public class CustomerAuthController {
     }
 
     /**
+     * API Đăng xuất khỏi tất cả các thiết bị khác (giữ lại phiên hiện tại).
+     * DELETE /api/v1/customer/auth/sessions/others
+     */
+    @DeleteMapping("/sessions/others")
+    public ResponseEntity<ApiResponse<Void>> revokeOtherSessions(HttpServletRequest request) {
+        customerAuthService.revokeOtherSessions(request);
+        return ResponseEntity.ok(ApiResponse.success("Đã đăng xuất khỏi tất cả thiết bị khác."));
+    }
+
+    /**
      * API Lấy thông tin người dùng đang đăng nhập.
      * GET /api/v1/customer/auth/me
      */

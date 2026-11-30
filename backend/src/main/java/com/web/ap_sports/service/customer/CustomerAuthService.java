@@ -62,6 +62,11 @@ public interface CustomerAuthService {
     void revokeSession(String deviceToken, HttpServletRequest request);
 
     /**
+     * Thu hồi tất cả các phiên làm việc trên các thiết bị khác, giữ nguyên thiết bị hiện tại.
+     */
+    void revokeOtherSessions(HttpServletRequest request);
+
+    /**
      * Xử lý Đăng xuất Khách hàng -> Thu hồi Token của thiết bị hiện tại & Xóa Cookies.
      */
     void logout(HttpServletRequest request, HttpServletResponse response);

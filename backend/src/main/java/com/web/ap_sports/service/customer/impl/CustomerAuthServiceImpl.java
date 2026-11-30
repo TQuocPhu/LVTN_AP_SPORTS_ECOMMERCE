@@ -29,12 +29,14 @@ import com.web.ap_sports.repository.RoleRepository;
 import com.web.ap_sports.repository.UserRepository;
 import com.web.ap_sports.service.common.CloudinaryService;
 import com.web.ap_sports.service.common.EmailService;
+import com.web.ap_sports.service.common.SessionRevocationRedisService;
 import com.web.ap_sports.service.customer.CustomerAuthService;
 import com.web.ap_sports.util.CookieUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -69,6 +71,9 @@ public class CustomerAuthServiceImpl implements CustomerAuthService {
     private final JwtTokenProvider jwtTokenProvider;
     private final EmailService emailService;
     private final CloudinaryService cloudinaryService;
+
+    @Autowired(required = false)
+    private SessionRevocationRedisService sessionRevocationRedisService;
 
     @Value("${app.google.client-id:}")
     private String googleClientId;
@@ -344,15 +349,29 @@ public class CustomerAuthServiceImpl implements CustomerAuthService {
             log.info("Đã thu hồi toàn bộ Refresh Token cũ trên mọi thiết bị của user ID: {} do chuyển đổi sang Google OAuth2.", user.getId());
         }
 
-        // 2. Sinh AccessToken (RS256)
-        String accessToken = jwtTokenProvider.generateAccessToken(
-                user.getId(),
-                user.getEmail(),
-                user.getRole().getName()
-        );
-
-        // 3. Định danh thiết bị (Device Token resolution & LRU Eviction check)
+        // 2. Định danh thiết bị (Device Token resolution & LRU Eviction check)
         DeviceToken deviceToken = resolveOrCreateDeviceToken(user, clientType, httpRequest, response);
+
+        // Xóa cờ thu hồi cũ trên Redis (nếu có) khi người dùng đăng nhập mới trên thiết bị này
+        if (deviceToken != null && sessionRevocationRedisService != null) {
+            sessionRevocationRedisService.clearDeviceRevoked(user.getId(), deviceToken.getDeviceToken());
+        }
+
+        // 3. Sinh AccessToken (RS256) gắn deviceId khi có hạ tầng Redis Instant Revocation
+        String accessToken = (sessionRevocationRedisService != null
+                && deviceToken != null
+                && StringUtils.hasText(deviceToken.getDeviceToken()))
+                ? jwtTokenProvider.generateAccessToken(
+                        user.getId(),
+                        user.getEmail(),
+                        user.getRole().getName(),
+                        deviceToken.getDeviceToken()
+                )
+                : jwtTokenProvider.generateAccessToken(
+                        user.getId(),
+                        user.getEmail(),
+                        user.getRole().getName()
+                );
 
         // 4. Thu hồi phiên cũ trên thiết bị hiện tại:
         // Nếu có thiết bị cụ thể -> Chỉ thu hồi phiên cũ của RIÊNG thiết bị này (giữ nguyên các thiết bị hợp lệ khác)
@@ -558,7 +577,47 @@ public class CustomerAuthServiceImpl implements CustomerAuthService {
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy thiết bị hoặc bạn không có quyền thu hồi phiên này."));
 
         refreshTokenRepository.revokeByUserAndDevice(user, device);
+        if (sessionRevocationRedisService != null) {
+            sessionRevocationRedisService.markDeviceRevoked(
+                    user.getId(),
+                    device.getDeviceToken(),
+                    jwtTokenProvider.getAccessExpirationMs()
+            );
+        }
         log.info("Khách hàng ID: {} đã thu hồi phiên từ xa thiết bị: {}", user.getId(), device.getDeviceName());
+    }
+
+    @Override
+    @Transactional
+    public void revokeOtherSessions(HttpServletRequest request) {
+        UserResponse currentUser = getCurrentUser(request);
+        User user = userRepository.findById(currentUser.getId())
+                .orElseThrow(() -> new IllegalArgumentException("Người dùng không tồn tại."));
+
+        String currentDeviceId = request.getHeader("X-Device-Id");
+        if (!StringUtils.hasText(currentDeviceId)) {
+            currentDeviceId = CookieUtils.extractCookieValue(request, CookieUtils.DEVICE_ID_COOKIE_NAME);
+        }
+
+        final String activeCurrentDeviceId = currentDeviceId;
+        List<RefreshToken> activeSessions = refreshTokenRepository.findActiveSessionsByUser(user);
+
+        for (RefreshToken session : activeSessions) {
+            DeviceToken device = session.getDeviceToken();
+            if (device == null) continue;
+            boolean isCurrent = activeCurrentDeviceId != null && activeCurrentDeviceId.equals(device.getDeviceToken());
+            if (!isCurrent) {
+                refreshTokenRepository.revokeByUserAndDevice(user, device);
+                if (sessionRevocationRedisService != null) {
+                    sessionRevocationRedisService.markDeviceRevoked(
+                            user.getId(),
+                            device.getDeviceToken(),
+                            jwtTokenProvider.getAccessExpirationMs()
+                    );
+                }
+            }
+        }
+        log.info("Khách hàng ID: {} đã đăng xuất khỏi tất cả các thiết bị khác.", user.getId());
     }
 
     /**
@@ -813,9 +872,13 @@ public class CustomerAuthServiceImpl implements CustomerAuthService {
             deviceTokenRepository.save(device);
         }
 
-        // 3. Sinh AccessToken mới
-        String newAccessToken = jwtTokenProvider.generateAccessToken(user.getId(), user.getEmail(),
-                user.getRole().getName());
+        // 3. Sinh AccessToken mới (gắn deviceId nếu có hạ tầng Redis Instant Revocation)
+        String boundDeviceId = refreshTokenEntity.getDeviceToken() != null
+                ? refreshTokenEntity.getDeviceToken().getDeviceToken()
+                : null;
+        String newAccessToken = (sessionRevocationRedisService != null && StringUtils.hasText(boundDeviceId))
+                ? jwtTokenProvider.generateAccessToken(user.getId(), user.getEmail(), user.getRole().getName(), boundDeviceId)
+                : jwtTokenProvider.generateAccessToken(user.getId(), user.getEmail(), user.getRole().getName());
 
         if (isWithinGracePeriod) {
             if (isMobile) {

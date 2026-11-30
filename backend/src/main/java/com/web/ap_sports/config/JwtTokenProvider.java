@@ -52,13 +52,26 @@ public class JwtTokenProvider {
      * @return Chuỗi JWT Access Token
      */
     public String generateAccessToken(Long userId, String email, String role) {
+        return generateAccessToken(userId, email, role, null);
+    }
+
+    /**
+     * Sinh JWT Access Token ngắn hạn kèm mã định danh thiết bị (deviceId) để hỗ trợ thu hồi phiên tức thì.
+     */
+    public String generateAccessToken(Long userId, String email, String role, String deviceId) {
         Date now = new Date();
         Date expiryDate = new Date(now.getTime() + jwtAccessExpirationMs);
 
-        return Jwts.builder()
+        var builder = Jwts.builder()
                 .subject(String.valueOf(userId))
                 .claim("email", email)
-                .claim("role", role)
+                .claim("role", role);
+
+        if (deviceId != null && !deviceId.isBlank()) {
+            builder.claim("deviceId", deviceId.trim());
+        }
+
+        return builder
                 .issuedAt(now)
                 .expiration(expiryDate)
                 .signWith(jwtKeyConfig.getPrivateKey(), Jwts.SIG.RS256)
@@ -125,6 +138,18 @@ public class JwtTokenProvider {
     public String getRoleFromToken(String token) {
         Claims claims = getClaimsFromToken(token);
         return claims.get("role", String.class);
+    }
+
+    /**
+     * Lấy mã định danh thiết bị (deviceId) từ Access Token nếu có.
+     */
+    public String getDeviceIdFromToken(String token) {
+        Claims claims = getClaimsFromToken(token);
+        return claims.get("deviceId", String.class);
+    }
+
+    public long getAccessExpirationMs() {
+        return jwtAccessExpirationMs;
     }
 
     /**

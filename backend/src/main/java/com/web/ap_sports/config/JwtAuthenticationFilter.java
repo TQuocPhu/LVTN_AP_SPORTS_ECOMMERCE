@@ -3,6 +3,8 @@ package com.web.ap_sports.config;
 import com.web.ap_sports.entity.User;
 import com.web.ap_sports.enums.UserStatus;
 import com.web.ap_sports.repository.UserRepository;
+import com.web.ap_sports.service.common.SessionRevocationRedisService;
+import com.web.ap_sports.util.CookieUtils;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.Cookie;
@@ -10,6 +12,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.lang.NonNull;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -36,6 +39,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final JwtTokenProvider jwtTokenProvider;
     private final UserRepository userRepository;
 
+    @Autowired(required = false)
+    private SessionRevocationRedisService sessionRevocationRedisService;
+
     @Override
     protected void doFilterInternal(
             @NonNull HttpServletRequest request,
@@ -57,6 +63,21 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                         response.setStatus(HttpServletResponse.SC_FORBIDDEN);
                         response.setContentType("application/json;charset=UTF-8");
                         response.getWriter().write("{\"status\":403,\"message\":\"Tài khoản của bạn đã bị khóa hoặc tạm dừng hoạt động. Vui lòng liên hệ bộ phận hỗ trợ.\",\"success\":false}");
+                        return;
+                    }
+
+                    // Kiểm tra thu hồi phiên tức thì trên Redis nếu thiết bị này đã bị đăng xuất từ xa
+                    String tokenDeviceId = jwtTokenProvider.getDeviceIdFromToken(jwt);
+                    if (sessionRevocationRedisService != null
+                            && StringUtils.hasText(tokenDeviceId)
+                            && sessionRevocationRedisService.isDeviceRevoked(userId, tokenDeviceId)) {
+                        log.info("Chặn Access Token do thiết bị [{}] của user ID [{}] đã bị đăng xuất từ xa.", tokenDeviceId, userId);
+                        // Xóa sạch HttpOnly Cookie trên trình duyệt ngay lập tức để các trang công khai không bị dính 401
+                        CookieUtils.deleteCookie(response, CookieUtils.ACCESS_TOKEN_COOKIE_NAME);
+                        CookieUtils.deleteCookie(response, CookieUtils.REFRESH_TOKEN_COOKIE_NAME);
+                        response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                        response.setContentType("application/json;charset=UTF-8");
+                        response.getWriter().write("{\"status\":401,\"message\":\"Phiên đăng nhập trên thiết bị này đã bị đăng xuất từ xa. Vui lòng đăng nhập lại.\",\"success\":false}");
                         return;
                     }
                 }
