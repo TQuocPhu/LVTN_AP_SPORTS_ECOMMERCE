@@ -322,8 +322,8 @@ public class AdminDashboardServiceImpl implements AdminDashboardService {
         int daysInMonth = now.toLocalDate().lengthOfMonth();
         int currentDay = now.getDayOfMonth();
 
-        // 1. TÍNH TOÁN KPI TARGET PACE THỰC TẾ (100% DỮ LIỆU THẬT)
-        // Gom doanh thu thực tế theo ngày trong tháng hiện tại (chỉ gom đơn hợp lệ)
+        // 1. TÍNH TOÁN KPI TARGET PACE THỰC TẾ (100% CÙNG HỆ QUY CHIẾU: DOANH THU HOÀN TẤT)
+        // Gom doanh thu hoàn tất thực tế (delivered/completed) theo ngày trong tháng hiện tại để so sánh đồng nhất với mốc tháng trước
         Map<Integer, Long> dailyRevenueMap = new HashMap<>();
         for (int d = 1; d <= daysInMonth; d++) {
             dailyRevenueMap.put(d, 0L);
@@ -350,17 +350,15 @@ public class AdminDashboardServiceImpl implements AdminDashboardService {
             }
 
             if (createdAt != null) {
-                if (!createdAt.isBefore(startOfThisMonth) && isValid) {
-                    // Đơn hợp lệ trong tháng hiện tại
+                if (!createdAt.isBefore(startOfThisMonth) && isDelivered) {
+                    // Đơn đã hoàn tất / giao thành công trong tháng hiện tại (cùng hệ quy chiếu với tháng trước)
                     int day = createdAt.getDayOfMonth();
                     dailyRevenueMap.put(day, dailyRevenueMap.getOrDefault(day, 0L) + amt);
                     actualRevenueSoFar += amt;
-                } else if (!createdAt.isBefore(startOfLastMonth) && createdAt.isBefore(startOfThisMonth) && isValid) {
-                    // Đơn tháng trước
+                } else if (!createdAt.isBefore(startOfLastMonth) && createdAt.isBefore(startOfThisMonth) && isDelivered) {
+                    // Đơn hoàn tất tháng trước
                     lastMonthTotalVal += amt;
-                    if (isDelivered) {
-                        lastMonthDeliveredRev += amt;
-                    }
+                    lastMonthDeliveredRev += amt;
                 }
             }
         }
