@@ -14,9 +14,13 @@ import {
   Clock,
   Ban,
   Receipt,
+  Copy,
+  Check,
 } from 'lucide-react';
 import { AdminVoucherDetail, Voucher } from '@/types/voucher';
 import { ADMIN_ORDER_STATUS_MAP } from '@/constants/admin-order-status';
+import { useVoucherDetailModal } from '@/hooks/useVoucherDetailModal';
+import { VoucherProgramSpecGrid } from './VoucherProgramSpecGrid';
 
 interface VoucherDetailModalProps {
   isOpen: boolean;
@@ -40,26 +44,18 @@ export const VoucherDetailModal: React.FC<VoucherDetailModalProps> = ({
   onClose,
   onEdit,
 }) => {
-  if (!isOpen || !viewingVoucher) return null;
-
   const v = voucherDetail?.voucher || viewingVoucher;
+  const {
+    copiedCode,
+    handleCopyCode,
+    formatCurrency,
+    formatDateVi,
+    programSpec,
+  } = useVoucherDetailModal(v || null, isOpen);
+
+  if (!isOpen || !viewingVoucher || !v) return null;
+
   const active = v.isActive ?? v.active ?? v.status !== 'disabled';
-
-  const formatCurrency = (val?: number | null) => {
-    if (val === undefined || val === null) return '0 ₫';
-    return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(val);
-  };
-
-  const formatDateVi = (dateStr?: string | null) => {
-    if (!dateStr) return 'Không giới hạn (Vĩnh viễn)';
-    return new Date(dateStr).toLocaleString('vi-VN', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  };
 
   const renderStatusPill = () => {
     if (!active || v.status === 'disabled') {
@@ -126,6 +122,24 @@ export const VoucherDetailModal: React.FC<VoucherDetailModalProps> = ({
                 <span className="px-2.5 py-0.5 bg-amber-100 text-amber-900 font-mono text-xs font-black rounded-lg border border-amber-300">
                   {v.code}
                 </span>
+                <button
+                  type="button"
+                  onClick={handleCopyCode}
+                  title="Sao chép mã giảm giá"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-white text-slate-600 hover:text-amber-700 border border-slate-200 hover:border-amber-300 transition-colors cursor-pointer"
+                >
+                  {copiedCode ? (
+                    <>
+                      <Check className="w-3 h-3 text-emerald-600" />
+                      <span className="text-emerald-700">Đã chép</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3 h-3" />
+                      <span>Sao chép</span>
+                    </>
+                  )}
+                </button>
                 {renderStatusPill()}
               </div>
               <p className="text-xs text-slate-500 mt-0.5 truncate">{v.name}</p>
@@ -259,7 +273,10 @@ export const VoucherDetailModal: React.FC<VoucherDetailModalProps> = ({
             </div>
           </div>
 
-          {/* 3. Thời gian hiệu lực & Dấu vết hệ thống */}
+          {/* 3. Hồ sơ thông số cấu hình & quy tắc chương trình (Sát dữ liệu DB cho CEO) */}
+          {programSpec && <VoucherProgramSpecGrid spec={programSpec} />}
+
+          {/* 4. Thời gian hiệu lực & Dấu vết hệ thống */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-2xl bg-white border border-slate-200 text-xs">
             <div className="space-y-1.5">
               <div className="font-bold text-slate-800 flex items-center gap-1.5">
