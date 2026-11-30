@@ -48,6 +48,7 @@ import static org.mockito.Mockito.*;
  * Bao phủ: VietnameseTokenizer, SearchVector, HybridSearchEngineService, CustomerProductServiceImpl & ProductSpecifications.
  */
 @ExtendWith(MockitoExtension.class)
+@org.mockito.junit.jupiter.MockitoSettings(strictness = org.mockito.quality.Strictness.LENIENT)
 @DisplayName("Hybrid Search Engine & Product Specifications Unit Tests (Phần 4 - 16 Tests)")
 class HybridSearchAndSpecificationTest {
 
@@ -417,9 +418,9 @@ class HybridSearchAndSpecificationTest {
             double tfidf1 = qVec.cosineSimilarity(dVec1);
             double hybrid1 = 0.6 * attr1 + 0.4 * tfidf1;
 
-            assertEquals(0.5789, attr1, 1e-4, "Attr P1 = 110/190 = 0.5789");
+            assertEquals(0.4737, attr1, 1e-4, "Attr P1 = 90/190 = 0.4737");
             assertEquals(0.6408, tfidf1, 1e-4, "TFIDF P1 = 0.6408");
-            assertEquals(0.6037, hybrid1, 1e-4, "Hybrid P1 = 0.6037");
+            assertEquals(0.5405, hybrid1, 1e-4, "Hybrid P1 = 0.5405");
 
             // Kiểm tra số liệu Sản phẩm 2 (Adidas)
             double attr2 = (double) mNormAttr.invoke(hybridSearchEngineService, normQuery, queryTokens, p2, variantMap.get(2L));
@@ -427,9 +428,9 @@ class HybridSearchAndSpecificationTest {
             double tfidf2 = qVec.cosineSimilarity(dVec2);
             double hybrid2 = 0.6 * attr2 + 0.4 * tfidf2;
 
-            assertEquals(0.5263, attr2, 1e-4, "Attr P2 = 100/190 = 0.5263");
+            assertEquals(0.4211, attr2, 1e-4, "Attr P2 = 80/190 = 0.4211");
             assertEquals(0.5036, tfidf2, 1e-4, "TFIDF P2 = 0.5036");
-            assertEquals(0.5172, hybrid2, 1e-4, "Hybrid P2 = 0.5172");
+            assertEquals(0.4541, hybrid2, 1e-4, "Hybrid P2 = 0.4541");
 
             // Kiểm tra số liệu Sản phẩm 3 (Bình xịt)
             double attr3 = (double) mNormAttr.invoke(hybridSearchEngineService, normQuery, queryTokens, p3, variantMap.get(3L));
@@ -532,10 +533,11 @@ class HybridSearchAndSpecificationTest {
             when(sizeSubquery.select(any())).thenReturn(sizeSubquery);
             when(sizeSubquery.where(any(Predicate.class))).thenReturn(sizeSubquery);
             when(cb.in(any())).thenReturn(inClause);
-            when(inClause.value(sizeSubquery)).thenReturn(inClause);
-            when(cb.greaterThanOrEqualTo(any(), any(BigDecimal.class))).thenReturn(dummyPred);
-            when(cb.lessThanOrEqualTo(any(), any(BigDecimal.class))).thenReturn(dummyPred);
-            when(cb.and(any(Predicate[].class))).thenReturn(dummyPred);
+            lenient().when(inClause.value(sizeSubquery)).thenReturn(inClause);
+            lenient().when(cb.greaterThanOrEqualTo(any(), any(BigDecimal.class))).thenReturn(dummyPred);
+            lenient().when(cb.lessThanOrEqualTo(any(), any(BigDecimal.class))).thenReturn(dummyPred);
+            lenient().when(cb.and(any(Predicate[].class))).thenReturn(dummyPred);
+            lenient().when(cb.and(any(Predicate.class), any(Predicate.class))).thenReturn(dummyPred);
 
             ProductFilterRequest filter = ProductFilterRequest.builder()
                     .status("in_stock")

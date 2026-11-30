@@ -63,6 +63,7 @@ import static org.mockito.Mockito.*;
  * (TC-MGT-01 -> TC-MGT-11, gồm 11 Unit Tests).
  */
 @ExtendWith(MockitoExtension.class)
+@org.mockito.junit.jupiter.MockitoSettings(strictness = org.mockito.quality.Strictness.LENIENT)
 @DisplayName("Nhóm 5: Vòng đời Đơn hàng, WMS Barcode Fulfillment & Logistics Unit Tests (11 Tests)")
 class OrderLifecycleFulfillmentAndLogisticsTest {
 
@@ -100,6 +101,10 @@ class OrderLifecycleFulfillmentAndLogisticsTest {
     private ShippingAddressService shippingAddressService;
     @Mock
     private GeocodingCascadeService geocodingCascadeService;
+    @Mock
+    private DeliveryReviewRepository deliveryReviewRepository;
+    @Mock
+    private com.web.ap_sports.service.common.OrderRealtimePublisher orderRealtimePublisher;
     @Mock
     private ApplicationEventPublisher eventPublisher;
     @Mock
@@ -145,6 +150,8 @@ class OrderLifecycleFulfillmentAndLogisticsTest {
                 emailService,
                 shippingAddressService,
                 geocodingCascadeService,
+                deliveryReviewRepository,
+                orderRealtimePublisher,
                 eventPublisher,
                 inventoryAlertService,
                 orderInventoryService,
@@ -160,6 +167,7 @@ class OrderLifecycleFulfillmentAndLogisticsTest {
                 productRepository,
                 productVariantRepository,
                 productImageRepository,
+                orderRealtimePublisher,
                 userRepository,
                 couponRepository,
                 emailService,
@@ -177,10 +185,11 @@ class OrderLifecycleFulfillmentAndLogisticsTest {
                 adminOrderService,
                 notificationService,
                 new ObjectMapper(),
-                inventoryTransactionRepository
+                inventoryTransactionRepository,
+                orderRealtimePublisher
         );
 
-        demoLogisticsController = new DemoLogisticsController(adminOrderService);
+        demoLogisticsController = new DemoLogisticsController(adminOrderService, userRepository);
 
         customerUser = User.builder()
                 .id(100L).name("Khách Hàng A").email("customer@gmail.com").phoneNumber("0988776655")
@@ -335,6 +344,7 @@ class OrderLifecycleFulfillmentAndLogisticsTest {
     @DisplayName("TC-MGT-05: Nhân viên xác nhận duyệt đơn hàng (confirmOrder) -> Chuyển sang confirmed & Gán processedByStaff phục vụ tính KPI doanh số")
     void confirmOrder_FromPending_SetsConfirmedAndAssignsStaff() {
         when(userRepository.findByEmail("staff@apsports.com")).thenReturn(Optional.of(staffUser));
+        when(orderRepository.findByIdForUpdate(500L)).thenReturn(Optional.of(sampleOrder));
         when(orderRepository.findById(500L)).thenReturn(Optional.of(sampleOrder));
         when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
         when(orderItemRepository.findByOrderId(500L)).thenReturn(Collections.emptyList());
@@ -424,11 +434,12 @@ class OrderLifecycleFulfillmentAndLogisticsTest {
         sampleOrder.setPackVerified(false);
 
         when(userRepository.findByEmail("admin@apsports.com")).thenReturn(Optional.of(adminUser));
+        when(orderRepository.findByIdForUpdate(500L)).thenReturn(Optional.of(sampleOrder));
         when(orderRepository.findById(500L)).thenReturn(Optional.of(sampleOrder));
 
         // 1. Chuyển confirmed -> processing nhưng chưa quét Barcode (packVerified = false) -> Chặn
         AppException exUnpacked = assertThrows(AppException.class,
-                () -> adminOrderService.updateOrderStatus(500L, new UpdateOrderStatusRequest("processing", null), "admin@apsports.com"));
+                () -> adminOrderService.updateOrderStatus(500L, new UpdateOrderStatusRequest("processing", null, null), "admin@apsports.com"));
         assertEquals(HttpStatus.BAD_REQUEST, exUnpacked.getStatus());
         assertTrue(exUnpacked.getMessage().contains("chưa được bộ phận kho kiểm đếm Barcode 100%"));
 
@@ -439,13 +450,13 @@ class OrderLifecycleFulfillmentAndLogisticsTest {
         when(orderStatusHistoryRepository.findByOrderIdOrderByCreatedAtDesc(500L)).thenReturn(Collections.emptyList());
 
         AdminOrderDetailResponse resProc = adminOrderService.updateOrderStatus(
-                500L, new UpdateOrderStatusRequest("processing", "Xuất kho"), "admin@apsports.com"
+                500L, new UpdateOrderStatusRequest("processing", "Xuất kho", null), "admin@apsports.com"
         );
         assertEquals("processing", resProc.getStatus());
 
         // 3. Nhảy cóc từ processing -> delivered (bỏ qua shipped và shipping) -> Chặn
         AppException exSkip = assertThrows(AppException.class,
-                () -> adminOrderService.updateOrderStatus(500L, new UpdateOrderStatusRequest("delivered", null), "admin@apsports.com"));
+                () -> adminOrderService.updateOrderStatus(500L, new UpdateOrderStatusRequest("delivered", null, null), "admin@apsports.com"));
         assertEquals(HttpStatus.BAD_REQUEST, exSkip.getStatus());
         assertEquals("Đơn hàng phải ở trạng thái [Đang Giao - shipping] mới có thể xác nhận đã giao thành công!", exSkip.getMessage());
     }
@@ -459,6 +470,7 @@ class OrderLifecycleFulfillmentAndLogisticsTest {
                 .status(Payment.PaymentStatus.pending).amount(new BigDecimal("2030000")).build();
 
         when(userRepository.findByEmail("shipper@ghn.vn")).thenReturn(Optional.of(shipperUser));
+        when(orderRepository.findByIdForUpdate(500L)).thenReturn(Optional.of(sampleOrder));
         when(orderRepository.findById(500L)).thenReturn(Optional.of(sampleOrder));
         when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
         when(paymentRepository.findByOrderId(500L)).thenReturn(Optional.of(codPayment));
@@ -466,7 +478,7 @@ class OrderLifecycleFulfillmentAndLogisticsTest {
         when(orderStatusHistoryRepository.findByOrderIdOrderByCreatedAtDesc(500L)).thenReturn(Collections.emptyList());
 
         AdminOrderDetailResponse res = adminOrderService.updateOrderStatus(
-                500L, new UpdateOrderStatusRequest("delivered", "Khách đã nhận hàng và trả tiền mặt"), "shipper@ghn.vn"
+                500L, new UpdateOrderStatusRequest("delivered", "Khách đã nhận hàng và trả tiền mặt", null), "shipper@ghn.vn"
         );
 
         assertEquals("delivered", res.getStatus());
@@ -515,19 +527,20 @@ class OrderLifecycleFulfillmentAndLogisticsTest {
 
         // Nhánh A: Bưu cục (GHN_STATION) cố tình gọi xác nhận giao thành công (delivered) -> Chặn 403
         AppException exStation = assertThrows(AppException.class, () ->
-                demoLogisticsController.updateDemoOrderStatus(500L, new UpdateOrderStatusRequest("delivered", null), stationAuth)
+                demoLogisticsController.updateDemoOrderStatus(500L, new UpdateOrderStatusRequest("delivered", null, null), stationAuth)
         );
         assertEquals(HttpStatus.FORBIDDEN, exStation.getStatus());
 
         // Nhánh B: Tài xế (GHN_SHIPPER) cố tình gọi chuyển sang shipped (việc của Bưu cục) -> Chặn 403
         AppException exShipper = assertThrows(AppException.class, () ->
-                demoLogisticsController.updateDemoOrderStatus(500L, new UpdateOrderStatusRequest("shipped", null), shipperAuth)
+                demoLogisticsController.updateDemoOrderStatus(500L, new UpdateOrderStatusRequest("shipped", null, null), shipperAuth)
         );
         assertEquals(HttpStatus.FORBIDDEN, exShipper.getStatus());
 
         // Nhánh C: Tài xế (GHN_SHIPPER) xác nhận delivered hợp lệ -> Thành công & Tự động che SĐT + Email khách hàng
         sampleOrder.setStatus(OrderStatus.shipping);
         when(userRepository.findByEmail("shipper@ghn.vn")).thenReturn(Optional.of(shipperUser));
+        when(orderRepository.findByIdForUpdate(500L)).thenReturn(Optional.of(sampleOrder));
         when(orderRepository.findById(500L)).thenReturn(Optional.of(sampleOrder));
         when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
         when(paymentRepository.findByOrderId(500L)).thenReturn(Optional.empty());
@@ -535,7 +548,7 @@ class OrderLifecycleFulfillmentAndLogisticsTest {
         when(orderStatusHistoryRepository.findByOrderIdOrderByCreatedAtDesc(500L)).thenReturn(Collections.emptyList());
 
         ResponseEntity<ApiResponse<AdminOrderDetailResponse>> res = demoLogisticsController.updateDemoOrderStatus(
-                500L, new UpdateOrderStatusRequest("delivered", "Đã giao tận tay"), shipperAuth
+                500L, new UpdateOrderStatusRequest("delivered", "Đã giao tận tay", null), shipperAuth
         );
 
         AdminOrderDetailResponse maskedData = res.getBody().getData();

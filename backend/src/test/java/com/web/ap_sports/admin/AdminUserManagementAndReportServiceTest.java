@@ -5,19 +5,16 @@ import com.web.ap_sports.dto.request.admin.UpdateUserStatusRequest;
 import com.web.ap_sports.dto.response.admin.UserAdminResponse;
 import com.web.ap_sports.dto.response.admin.UserDetailAdminResponse;
 import com.web.ap_sports.dto.response.report.RevenueOverviewReportResponse;
-import com.web.ap_sports.dto.response.report.StaffPerformanceReportResponse;
 import com.web.ap_sports.dto.response.report.WarehouseReportResponse;
 import com.web.ap_sports.entity.*;
 import com.web.ap_sports.enums.OrderStatus;
 import com.web.ap_sports.enums.UserStatus;
 import com.web.ap_sports.exception.AppException;
 import com.web.ap_sports.repository.*;
-import com.web.ap_sports.service.admin.AdminOrderService;
 import com.web.ap_sports.service.admin.AdminReportService;
 import com.web.ap_sports.service.admin.impl.AdminReportServiceImpl;
 import com.web.ap_sports.service.admin.impl.AdminUserServiceImpl;
 import com.web.ap_sports.service.common.InventoryAlertService;
-import com.web.ap_sports.service.staff.impl.StaffReportServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -74,12 +71,9 @@ public class AdminUserManagementAndReportServiceTest {
     private InventoryTransactionRepository inventoryTransactionRepository;
     @Mock
     private CategoryRepository categoryRepository;
-    @Mock
-    private AdminOrderService adminOrderService;
 
     private AdminUserServiceImpl adminUserService;
     private AdminReportServiceImpl adminReportService;
-    private StaffReportServiceImpl staffReportService;
 
     private Role adminRole;
     private Role staffRole;
@@ -140,6 +134,7 @@ public class AdminUserManagementAndReportServiceTest {
         adminReportService = new AdminReportServiceImpl(
                 orderRepository,
                 orderItemRepository,
+                productRepository,
                 productVariantRepository,
                 productImageRepository,
                 inventoryTransactionRepository,
@@ -147,13 +142,6 @@ public class AdminUserManagementAndReportServiceTest {
                 userRepository,
                 paymentRepository,
                 new com.fasterxml.jackson.databind.ObjectMapper()
-        );
-
-        staffReportService = new StaffReportServiceImpl(
-                adminReportService,
-                adminOrderService,
-                orderRepository,
-                userRepository
         );
     }
 
@@ -304,10 +292,10 @@ public class AdminUserManagementAndReportServiceTest {
     }
 
     // =========================================================================
-    // 2. KIỂM THỬ BÁO CÁO THỐNG KÊ DOANH THU & HIỆU SUẤT (Report Services)
+    // 2. KIỂM THỬ BÁO CÁO THỐNG KÊ DOANH THU & KHO BÃI (Report Services)
     // =========================================================================
     @Nested
-    @DisplayName("2. Kiểm thử Báo cáo Thống kê Doanh thu & Hiệu suất Nhân viên (AdminReportService)")
+    @DisplayName("2. Kiểm thử Báo cáo Thống kê Doanh thu & Kho bãi (AdminReportService)")
     class ReportServiceTests {
 
         @Test
@@ -368,52 +356,6 @@ public class AdminUserManagementAndReportServiceTest {
             assertEquals(100L, response.getTotalStockQuantity());
             assertEquals(15L, response.getLowStockVariantCount());
             assertEquals(5L, response.getOutOfStockVariantCount());
-        }
-
-        @Test
-        @DisplayName("TC-REP-03: Nhân viên tra cứu hiệu suất cá nhân (Staff Report)")
-        void testGetMyPerformance_Success() {
-            LocalDateTime fromDate = LocalDateTime.now().minusDays(30);
-            LocalDateTime toDate = LocalDateTime.now();
-
-            when(userRepository.findByEmail(staffMember.getEmail())).thenReturn(Optional.of(staffMember));
-            when(userRepository.findActiveUsersByRoles(List.of("STAFF", "ADMIN"))).thenReturn(List.of(staffMember));
-
-            Order order1 = Order.builder()
-                    .id(1L)
-                    .status(OrderStatus.delivered)
-                    .processedByStaff(staffMember)
-                    .finalAmount(new BigDecimal("20000000"))
-                    .createdAt(LocalDateTime.now())
-                    .build();
-            Order order2 = Order.builder()
-                    .id(2L)
-                    .status(OrderStatus.delivered)
-                    .processedByStaff(staffMember)
-                    .finalAmount(new BigDecimal("15000000"))
-                    .createdAt(LocalDateTime.now())
-                    .build();
-            Order order3 = Order.builder()
-                    .id(3L)
-                    .status(OrderStatus.delivered)
-                    .processedByStaff(staffMember)
-                    .finalAmount(new BigDecimal("15000000"))
-                    .createdAt(LocalDateTime.now())
-                    .build();
-
-            when(orderRepository.findOrdersForReport(fromDate, toDate, staffMember.getId()))
-                    .thenReturn(List.of(order1, order2, order3));
-
-            StaffPerformanceReportResponse response = staffReportService.getMyPerformance(staffMember.getEmail(), fromDate, toDate);
-
-            assertNotNull(response);
-            assertEquals(20L, response.getStaffId());
-            assertEquals("Nguyễn Văn Nhân Viên", response.getStaffName());
-            assertEquals(3, response.getTotalHandledOrders());
-            assertEquals(3, response.getCompletedOrders());
-            assertEquals(100.0, response.getSuccessRate());
-            assertEquals("XUẤT SẮC", response.getPerformanceBadge());
-            assertEquals(new BigDecimal("50000000"), response.getDeliveredRevenue());
         }
     }
 }

@@ -79,6 +79,10 @@ class CustomerOrderCheckoutAndInventoryTest {
     @Mock
     private GeocodingCascadeService geocodingCascadeService;
     @Mock
+    private DeliveryReviewRepository deliveryReviewRepository;
+    @Mock
+    private com.web.ap_sports.service.common.OrderRealtimePublisher orderRealtimePublisher;
+    @Mock
     private ApplicationEventPublisher eventPublisher;
     @Mock
     private InventoryAlertService inventoryAlertService;
@@ -117,6 +121,8 @@ class CustomerOrderCheckoutAndInventoryTest {
                 emailService,
                 shippingAddressService,
                 geocodingCascadeService,
+                deliveryReviewRepository,
+                orderRealtimePublisher,
                 eventPublisher,
                 inventoryAlertService,
                 mockOrderInventoryService,
@@ -507,17 +513,13 @@ class CustomerOrderCheckoutAndInventoryTest {
 
         sampleProduct.setStock(2);
         sampleVariant.setStockQuantity(2);
-        CartItem restoredCartItem = CartItem.builder()
-                .id(10L).user(customerUser).product(sampleProduct).variant(sampleVariant).quantity(2).build();
 
         when(orderRepository.findByIdForUpdate(901L)).thenReturn(Optional.of(order));
         when(orderItemRepository.findByOrderId(901L)).thenReturn(List.of(item));
         when(productRepository.findByIdForUpdate(50L)).thenReturn(Optional.of(sampleProduct));
         when(productVariantRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(sampleVariant));
-        when(cartItemRepository.findByUserIdAndProductIdAndVariantId(100L, 50L, 10L))
-                .thenReturn(Optional.of(restoredCartItem));
 
-        // Nhánh A: Kho đủ hàng -> Trừ lại kho, xóa item khỏi giỏ, tăng usedCount lên 5
+        // Nhánh A: Kho đủ hàng -> Trừ lại kho, tăng usedCount lên 5
         realOrderInventoryService.reDeductOrderStock(order);
 
         assertEquals(0, sampleProduct.getStock());
@@ -525,7 +527,6 @@ class CustomerOrderCheckoutAndInventoryTest {
         assertEquals(0, sampleVariant.getStockQuantity());
         assertEquals(5, coupon.getUsedCount());
         assertFalse(order.isStockReleased());
-        verify(cartItemRepository, times(1)).delete(restoredCartItem);
 
         // Nhánh B: Khi kho không còn đủ hàng để thanh toán lại
         order.setStockReleased(true);

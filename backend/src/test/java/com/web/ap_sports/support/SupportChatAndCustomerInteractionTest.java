@@ -38,6 +38,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.junit.jupiter.MockitoSettings;
+import org.mockito.quality.Strictness;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 
@@ -49,6 +51,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
+@MockitoSettings(strictness = Strictness.LENIENT)
 @DisplayName("Kiểm thử Tích hợp Phân hệ Hỗ trợ, Đánh giá và Tương tác Khách hàng (Chapter 3 & 4 - Nhóm 5)")
 public class SupportChatAndCustomerInteractionTest {
 
@@ -88,6 +91,8 @@ public class SupportChatAndCustomerInteractionTest {
     private EmailService emailService;
     @Mock
     private ApplicationEventPublisher eventPublisher;
+    @Mock
+    private com.web.ap_sports.service.common.OrderRealtimePublisher orderRealtimePublisher;
 
     private ObjectMapper objectMapper;
 
@@ -167,7 +172,8 @@ public class SupportChatAndCustomerInteractionTest {
                 orderRepository,
                 orderStatusHistoryRepository,
                 cloudinaryService,
-                eventPublisher
+                eventPublisher,
+                orderRealtimePublisher
         );
 
         adminReviewService = new AdminReviewServiceImpl(

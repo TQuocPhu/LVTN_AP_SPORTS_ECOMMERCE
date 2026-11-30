@@ -82,6 +82,10 @@ class VNPayPaymentAndOrderCallbackTest {
     @Mock
     private GeocodingCascadeService geocodingCascadeService;
     @Mock
+    private DeliveryReviewRepository deliveryReviewRepository;
+    @Mock
+    private com.web.ap_sports.service.common.OrderRealtimePublisher orderRealtimePublisher;
+    @Mock
     private ApplicationEventPublisher eventPublisher;
     @Mock
     private InventoryAlertService inventoryAlertService;
@@ -126,6 +130,8 @@ class VNPayPaymentAndOrderCallbackTest {
                 emailService,
                 shippingAddressService,
                 geocodingCascadeService,
+                deliveryReviewRepository,
+                orderRealtimePublisher,
                 eventPublisher,
                 inventoryAlertService,
                 orderInventoryService,
@@ -242,7 +248,7 @@ class VNPayPaymentAndOrderCallbackTest {
         assertEquals("payment_failed", res.getStatus());
         assertEquals("failed", res.getPaymentStatus());
         assertEquals("https://sandbox.vnpayment.vn/retry-url", res.getPaymentUrl());
-        verify(orderInventoryService, times(1)).releaseOrderResources(pendingOrder, true);
+        verify(orderInventoryService, times(1)).releaseOrderResources(pendingOrder, false);
     }
 
     @Test
@@ -366,7 +372,7 @@ class VNPayPaymentAndOrderCallbackTest {
         assertEquals("00", resFail.getRspCode());
         assertEquals(OrderStatus.payment_failed, pendingOrder.getStatus());
         assertEquals(Payment.PaymentStatus.failed, pendingPayment.getStatus());
-        verify(orderInventoryService, times(1)).releaseOrderResources(pendingOrder, true);
+        verify(orderInventoryService, times(1)).releaseOrderResources(pendingOrder, false);
 
         // Nhánh 2: Giao dịch IPN báo thành công (00) -> Trừ lại kho, gửi email và trả RspCode = 00
         Map<String, String> okParams = buildValidCallbackParams("00", "00", "25000000");

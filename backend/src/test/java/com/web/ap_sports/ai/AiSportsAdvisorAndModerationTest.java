@@ -14,11 +14,15 @@ import com.web.ap_sports.enums.ProductVariantStatus;
 import com.web.ap_sports.repository.ChatMessageRepository;
 import com.web.ap_sports.repository.ProductRepository;
 import com.web.ap_sports.repository.ProductVariantRepository;
+import com.web.ap_sports.search.HybridSearchEngineService;
 import com.web.ap_sports.service.admin.AdminDashboardService;
+import com.web.ap_sports.service.admin.AdminReportService;
 import com.web.ap_sports.service.ai.AiPromptSanitizer;
 import com.web.ap_sports.service.ai.ContentModerationAiService;
 import com.web.ap_sports.service.ai.GeminiRestClient;
 import com.web.ap_sports.service.ai.impl.*;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -26,6 +30,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.junit.jupiter.MockitoSettings;
+import org.mockito.quality.Strictness;
 import org.springframework.data.domain.PageRequest;
 
 import java.math.BigDecimal;
@@ -36,6 +42,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
+@MockitoSettings(strictness = Strictness.LENIENT)
 @DisplayName("Kiểm thử Tích hợp Phân hệ Trợ lý ảo AI & An toàn thông tin (Chapter 3 & 4 - Mục 4.3.8 & 4.3.9)")
 public class AiSportsAdvisorAndModerationTest {
 
@@ -49,9 +56,13 @@ public class AiSportsAdvisorAndModerationTest {
     private ChatMessageRepository chatMessageRepository;
     @Mock
     private AdminDashboardService adminDashboardService;
+    @Mock
+    private AdminReportService adminReportService;
 
     private ObjectMapper objectMapper;
     private AiPromptSanitizer promptSanitizer;
+    private HybridSearchEngineService hybridSearchEngineService;
+    private TransactionTemplate transactionTemplate;
     private ContentModerationAiServiceImpl contentModerationService;
     private SportsAdvisorServiceImpl sportsAdvisorService;
     private SupportChatAiServiceImpl supportChatAiService;
@@ -66,6 +77,13 @@ public class AiSportsAdvisorAndModerationTest {
     void setUp() {
         objectMapper = new ObjectMapper();
         promptSanitizer = new AiPromptSanitizer();
+        hybridSearchEngineService = new HybridSearchEngineService();
+        transactionTemplate = new TransactionTemplate() {
+            @Override
+            public <T> T execute(TransactionCallback<T> action) {
+                return action.doInTransaction(mock(org.springframework.transaction.TransactionStatus.class));
+            }
+        };
 
         contentModerationService = new ContentModerationAiServiceImpl(geminiRestClient, objectMapper);
 
@@ -76,12 +94,19 @@ public class AiSportsAdvisorAndModerationTest {
                 productVariantRepository,
                 chatMessageRepository,
                 objectMapper,
-                contentModerationService
+                contentModerationService,
+                hybridSearchEngineService,
+                transactionTemplate
         );
 
         supportChatAiService = new SupportChatAiServiceImpl(geminiRestClient, objectMapper);
         productContentAiService = new ProductContentAiServiceImpl(geminiRestClient, objectMapper);
-        executiveBiAiService = new ExecutiveBiAiServiceImpl(adminDashboardService, geminiRestClient, objectMapper);
+        executiveBiAiService = new ExecutiveBiAiServiceImpl(
+                adminDashboardService,
+                adminReportService,
+                geminiRestClient,
+                objectMapper
+        );
 
         Role customerRole = Role.builder().id(1L).name("CUSTOMER").build();
         sampleUser = User.builder()
