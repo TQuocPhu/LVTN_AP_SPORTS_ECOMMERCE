@@ -1090,6 +1090,8 @@ public class AdminReportServiceImpl implements AdminReportService {
         BigDecimal totalPending = BigDecimal.ZERO;
         BigDecimal totalCancelledUnpaid = BigDecimal.ZERO;
         BigDecimal totalPaymentFailed = BigDecimal.ZERO;
+        BigDecimal totalVnpayPendingRefund = BigDecimal.ZERO;
+        BigDecimal totalCodPendingRefund = BigDecimal.ZERO;
         BigDecimal totalPendingRefund = BigDecimal.ZERO;
         long pendingRefundCount = 0;
         BigDecimal totalRefunded = BigDecimal.ZERO;
@@ -1123,6 +1125,8 @@ public class AdminReportServiceImpl implements AdminReportService {
                             .vnpayPrepaidPendingRevenue(BigDecimal.ZERO)
                             .pendingReconciliationRevenue(BigDecimal.ZERO)
                             .cancelledUnpaidRevenue(BigDecimal.ZERO)
+                            .vnpayPendingRefundRevenue(BigDecimal.ZERO)
+                            .codPendingRefundRevenue(BigDecimal.ZERO)
                             .pendingRefundRevenue(BigDecimal.ZERO)
                             .refundedRevenue(BigDecimal.ZERO)
                             .lostCancelledRevenue(BigDecimal.ZERO)
@@ -1149,7 +1153,8 @@ public class AdminReportServiceImpl implements AdminReportService {
 
             boolean isLost = (status == OrderStatus.cancelled || status == OrderStatus.returned || status == OrderStatus.payment_failed);
             boolean isDelivered = (status == OrderStatus.delivered || status == OrderStatus.completed);
-            boolean isVnpayPaid = isVnpay && payStatus == Payment.PaymentStatus.completed;
+            boolean isPaid = payStatus == Payment.PaymentStatus.completed;
+            boolean isVnpayPaid = isVnpay && isPaid;
             boolean isRefunded = payStatus == Payment.PaymentStatus.refunded;
 
             if (isLost || isRefunded) {
@@ -1160,10 +1165,23 @@ public class AdminReportServiceImpl implements AdminReportService {
                     totalRefunded = totalRefunded.add(amount);
                     refundedCount++;
                     row.setRefundedRevenue(row.getRefundedRevenue().add(amount));
-                } else if (isVnpayPaid && (status == OrderStatus.cancelled || status == OrderStatus.returned)) {
+                } else if (isPaid && (status == OrderStatus.cancelled || status == OrderStatus.returned)) {
+                    // Thống kê đơn cần hoàn tiền thủ công cho CẢ 2 kênh VNPay (trả trước) và COD (Shipper đã thu tiền mặt trước khi khách trả hàng)
                     totalPendingRefund = totalPendingRefund.add(amount);
                     pendingRefundCount++;
                     row.setPendingRefundRevenue(row.getPendingRefundRevenue().add(amount));
+
+                    if (isVnpay) {
+                        totalVnpayPendingRefund = totalVnpayPendingRefund.add(amount);
+                        row.setVnpayPendingRefundRevenue(row.getVnpayPendingRefundRevenue().add(amount));
+                    } else {
+                        totalCodPendingRefund = totalCodPendingRefund.add(amount);
+                        row.setCodPendingRefundRevenue(row.getCodPendingRefundRevenue().add(amount));
+                    }
+
+                    String issueDesc = isVnpay
+                            ? "Chờ hoàn tiền VNPay thủ công: Đã thu qua cổng VNPay nhưng đơn đã hủy/trả hàng"
+                            : "Chờ hoàn tiền COD thủ công: Đã thu tiền mặt COD nhưng khách đã trả hàng";
 
                     exceptions.add(FinancialReconciliationResponse.ReconciliationExceptionItem.builder()
                             .orderId(o.getId())
@@ -1173,7 +1191,7 @@ public class AdminReportServiceImpl implements AdminReportService {
                             .paymentStatus(payStatus.name())
                             .orderStatus(status.name())
                             .amount(amount)
-                            .issueDescription("Chờ hoàn tiền thủ công: VNPay đã thu tiền nhưng đơn đã hủy/trả hàng")
+                            .issueDescription(issueDesc)
                             .createdAt(o.getCreatedAt())
                             .build());
                 } else if (status == OrderStatus.payment_failed) {
@@ -1249,6 +1267,8 @@ public class AdminReportServiceImpl implements AdminReportService {
                 .lostCancelledRevenue(totalLost)
                 .cancelledUnpaidRevenue(totalCancelledUnpaid)
                 .paymentFailedRevenue(totalPaymentFailed)
+                .vnpayPendingRefundRevenue(totalVnpayPendingRefund)
+                .codPendingRefundRevenue(totalCodPendingRefund)
                 .pendingRefundRevenue(totalPendingRefund)
                 .pendingRefundCount(pendingRefundCount)
                 .refundedRevenue(totalRefunded)

@@ -226,6 +226,8 @@ export interface DailyReconciliationRow {
   vnpayPrepaidPendingRevenue: number;
   pendingReconciliationRevenue: number;
   cancelledUnpaidRevenue: number;
+  vnpayPendingRefundRevenue?: number;
+  codPendingRefundRevenue?: number;
   pendingRefundRevenue: number;
   refundedRevenue: number;
   lostCancelledRevenue: number;
@@ -257,6 +259,8 @@ export interface FinancialReconciliationResponse {
   lostCancelledRevenue: number;
   cancelledUnpaidRevenue: number;
   paymentFailedRevenue: number;
+  vnpayPendingRefundRevenue?: number;
+  codPendingRefundRevenue?: number;
   pendingRefundRevenue: number;
   pendingRefundCount: number;
   refundedRevenue: number;

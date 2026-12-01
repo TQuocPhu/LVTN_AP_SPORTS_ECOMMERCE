@@ -4,6 +4,7 @@ import com.web.ap_sports.dto.request.admin.CreateStaffRequest;
 import com.web.ap_sports.dto.request.admin.UpdateUserStatusRequest;
 import com.web.ap_sports.dto.response.admin.UserAdminResponse;
 import com.web.ap_sports.dto.response.admin.UserDetailAdminResponse;
+import com.web.ap_sports.dto.response.report.FinancialReconciliationResponse;
 import com.web.ap_sports.dto.response.report.RevenueOverviewReportResponse;
 import com.web.ap_sports.dto.response.report.WarehouseReportResponse;
 import com.web.ap_sports.entity.*;
@@ -356,6 +357,47 @@ public class AdminUserManagementAndReportServiceTest {
             assertEquals(100L, response.getTotalStockQuantity());
             assertEquals(15L, response.getLowStockVariantCount());
             assertEquals(5L, response.getOutOfStockVariantCount());
+        }
+
+        @Test
+        @DisplayName("TC-RPT-03: Đối soát dòng tiền thống kê chính xác 'Cần hoàn COD' khi đơn COD đã thu tiền bị trả hàng (returned) & 'Cần hoàn VNPay'")
+        void testGetFinancialReconciliation_TracksBothCodAndVnpayPendingRefunds() {
+            LocalDateTime now = LocalDateTime.now();
+            Order codReturnedOrder = Order.builder()
+                    .id(801L).orderCode("AP_COD_RET").user(regularCustomer)
+                    .finalAmount(new BigDecimal("500000")).discountAmount(BigDecimal.ZERO).shippingFee(BigDecimal.ZERO)
+                    .status(OrderStatus.returned).createdAt(now).build();
+            Order vnpayCancelledOrder = Order.builder()
+                    .id(802L).orderCode("AP_VNP_CAN").user(regularCustomer)
+                    .finalAmount(new BigDecimal("300000")).discountAmount(BigDecimal.ZERO).shippingFee(BigDecimal.ZERO)
+                    .status(OrderStatus.cancelled).createdAt(now).build();
+
+            Payment codPaid = Payment.builder()
+                    .id(901L).order(codReturnedOrder)
+                    .paymentMethod(Payment.PaymentMethod.cash)
+                    .status(Payment.PaymentStatus.completed)
+                    .amount(new BigDecimal("500000")).build();
+            Payment vnpayPaid = Payment.builder()
+                    .id(902L).order(vnpayCancelledOrder)
+                    .paymentMethod(Payment.PaymentMethod.vnpay)
+                    .status(Payment.PaymentStatus.completed)
+                    .amount(new BigDecimal("300000")).build();
+
+            when(orderRepository.findOrdersForReport(any(), any(), isNull()))
+                    .thenReturn(List.of(codReturnedOrder, vnpayCancelledOrder));
+            when(paymentRepository.findByOrderIdIn(List.of(801L, 802L)))
+                    .thenReturn(List.of(codPaid, vnpayPaid));
+
+            FinancialReconciliationResponse res = adminReportService.getFinancialReconciliation(
+                    now.minusDays(1), now.plusDays(1), "ALL", null
+            );
+
+            assertEquals(new BigDecimal("500000"), res.getCodPendingRefundRevenue());
+            assertEquals(new BigDecimal("300000"), res.getVnpayPendingRefundRevenue());
+            assertEquals(new BigDecimal("800000"), res.getPendingRefundRevenue());
+            assertEquals(2L, res.getPendingRefundCount());
+            assertEquals(BigDecimal.ZERO, res.getCancelledUnpaidRevenue());
+            assertEquals(2, res.getExceptions().size());
         }
     }
 }

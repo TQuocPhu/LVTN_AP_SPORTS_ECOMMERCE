@@ -30,6 +30,8 @@ public class FinancialReconciliationResponse {
     private BigDecimal lostCancelledRevenue;
     private BigDecimal cancelledUnpaidRevenue;
     private BigDecimal paymentFailedRevenue;
+    private BigDecimal vnpayPendingRefundRevenue;
+    private BigDecimal codPendingRefundRevenue;
     private BigDecimal pendingRefundRevenue;
     private long pendingRefundCount;
     private BigDecimal refundedRevenue;
@@ -56,6 +58,8 @@ public class FinancialReconciliationResponse {
         private BigDecimal vnpayPrepaidPendingRevenue;
         private BigDecimal pendingReconciliationRevenue;
         private BigDecimal cancelledUnpaidRevenue;
+        private BigDecimal vnpayPendingRefundRevenue;
+        private BigDecimal codPendingRefundRevenue;
         private BigDecimal pendingRefundRevenue;
         private BigDecimal refundedRevenue;
         private BigDecimal lostCancelledRevenue;

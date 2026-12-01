@@ -92,36 +92,33 @@ export const OrderFinancialReconciliationPanel: React.FC<OrderFinancialReconcili
         </div>
 
         {/* Bảng Sổ Cái Đối Soát Theo Ngày */}
-        <div className="overflow-x-auto border border-slate-200 rounded-xl">
+        <div className="overflow-x-auto overflow-y-auto max-h-[430px] border border-slate-200 rounded-xl">
           <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 text-[11px] uppercase tracking-wider">
-                <th className="py-3 px-3 font-bold">Ngày</th>
-                <th className="py-3 px-3 font-bold text-right">Số đơn</th>
-                <th className="py-3 px-3 font-bold text-right">Doanh thu gộp</th>
-                <th className="py-3 px-3 font-bold text-right">Giảm Voucher</th>
-                <th className="py-3 px-3 font-bold text-right">Thực thu VNPay</th>
-                <th className="py-3 px-3 font-bold text-right">Thực thu COD</th>
-                <th className="py-3 px-3 font-bold text-right text-emerald-700">Thực Thu (Đã giao)</th>
-                <th className="py-3 px-3 font-bold text-right text-cyan-700">Tạm thu VNPay</th>
-                <th className="py-3 px-3 font-bold text-right text-amber-700">Chờ thu COD</th>
-                <th className="py-3 px-3 font-bold text-right text-slate-600">Hủy / Lỗi TT</th>
-                <th className="py-3 px-3 font-bold text-right text-rose-700">Cần hoàn tiền</th>
-                <th className="py-3 px-3 font-bold text-right text-indigo-700">Đã hoàn tiền</th>
-                <th className="py-3 px-3 font-bold text-right">Tỷ lệ thu</th>
-                <th className="py-3 px-2 font-bold text-center">Soi đơn</th>
+            <thead className="sticky top-0 z-10 shadow-2xs">
+              <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 text-[10px] uppercase tracking-wide whitespace-nowrap">
+                <th className="py-2.5 px-2.5 font-bold">Ngày</th>
+                <th className="py-2.5 px-2 font-bold text-right">Đơn</th>
+                <th className="py-2.5 px-2.5 font-bold text-right">DT Gộp / KM</th>
+                <th className="py-2.5 px-2.5 font-bold text-right text-emerald-700">Thực Thu (VNP / COD)</th>
+                <th className="py-2.5 px-2.5 font-bold text-right text-cyan-700">Tạm thu VNP</th>
+                <th className="py-2.5 px-2.5 font-bold text-right text-amber-700">Chờ thu COD</th>
+                <th className="py-2.5 px-2.5 font-bold text-right text-slate-600">Hủy / Lỗi TT</th>
+                <th className="py-2.5 px-2.5 font-bold text-right text-rose-700">Cần hoàn (VNP / COD)</th>
+                <th className="py-2.5 px-2.5 font-bold text-right text-indigo-700">Đã hoàn</th>
+                <th className="py-2.5 px-2 font-bold text-right">Tỷ lệ</th>
+                <th className="py-2.5 px-2 font-bold text-center">Soi</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 text-xs">
+            <tbody className="divide-y divide-slate-100 text-[11px]">
               {loading ? (
                 <tr>
-                  <td colSpan={14} className="py-10 text-center text-slate-400 font-medium">
+                  <td colSpan={11} className="py-10 text-center text-slate-400 font-medium">
                     Đang tổng hợp sổ cái đối soát dòng tiền...
                   </td>
                 </tr>
               ) : rows.length === 0 ? (
                 <tr>
-                  <td colSpan={14} className="py-10 text-center text-slate-400 italic">
+                  <td colSpan={11} className="py-10 text-center text-slate-400 italic">
                     Không có giao dịch phát sinh trong kỳ đối soát này.
                   </td>
                 </tr>
@@ -132,46 +129,60 @@ export const OrderFinancialReconciliationPanel: React.FC<OrderFinancialReconcili
                     onClick={() => onSelectDailyRow(row)}
                     className="hover:bg-orange-50/60 transition-colors cursor-pointer"
                   >
-                    <td className="py-2.5 px-3 font-bold text-slate-900 whitespace-nowrap">
+                    <td className="py-2 px-2.5 font-bold text-slate-900 whitespace-nowrap">
                       {row.label}
                     </td>
-                    <td className="py-2.5 px-3 text-right font-semibold text-slate-700">
+                    <td className="py-2 px-2 text-right font-semibold text-slate-700">
                       {row.orderCount}
                     </td>
-                    <td className="py-2.5 px-3 text-right font-semibold text-slate-900 whitespace-nowrap">
-                      {formatCurrency(row.grossRevenue)}
+                    <td className="py-2 px-2.5 text-right whitespace-nowrap">
+                      <span className="font-semibold text-slate-900 block">
+                        {formatCurrency(row.grossRevenue)}
+                      </span>
+                      {row.discountAmount > 0 && (
+                        <span className="text-[10px] text-slate-500 block">
+                          -{formatCurrency(row.discountAmount)} KM
+                        </span>
+                      )}
                     </td>
-                    <td className="py-2.5 px-3 text-right text-slate-500 whitespace-nowrap">
-                      {formatCurrency(row.discountAmount)}
+                    <td className="py-2 px-2.5 text-right whitespace-nowrap">
+                      <span className="font-extrabold text-emerald-700 block">
+                        {formatCurrency(row.netCollectedRevenue)}
+                      </span>
+                      <span className="text-[10px] text-slate-500 block">
+                        <span className="text-blue-700 font-medium">VNP: {formatCurrency(row.vnpayCollectedRevenue)}</span>
+                        {' · '}
+                        <span>COD: {formatCurrency(row.codCollectedRevenue)}</span>
+                      </span>
                     </td>
-                    <td className="py-2.5 px-3 text-right text-blue-700 font-medium whitespace-nowrap">
-                      {formatCurrency(row.vnpayCollectedRevenue)}
-                    </td>
-                    <td className="py-2.5 px-3 text-right text-slate-700 font-medium whitespace-nowrap">
-                      {formatCurrency(row.codCollectedRevenue)}
-                    </td>
-                    <td className="py-2.5 px-3 text-right font-extrabold text-emerald-700 whitespace-nowrap">
-                      {formatCurrency(row.netCollectedRevenue)}
-                    </td>
-                    <td className="py-2.5 px-3 text-right font-semibold text-cyan-700 whitespace-nowrap">
+                    <td className="py-2 px-2.5 text-right font-semibold text-cyan-700 whitespace-nowrap">
                       {formatCurrency(row.vnpayPrepaidPendingRevenue)}
                     </td>
-                    <td className="py-2.5 px-3 text-right font-semibold text-amber-700 whitespace-nowrap">
+                    <td className="py-2 px-2.5 text-right font-semibold text-amber-700 whitespace-nowrap">
                       {formatCurrency(row.pendingReconciliationRevenue)}
                     </td>
-                    <td className="py-2.5 px-3 text-right text-slate-600 whitespace-nowrap">
+                    <td className="py-2 px-2.5 text-right text-slate-600 whitespace-nowrap">
                       {formatCurrency(row.cancelledUnpaidRevenue)}
                     </td>
-                    <td className="py-2.5 px-3 text-right font-bold text-rose-600 whitespace-nowrap">
-                      {formatCurrency(row.pendingRefundRevenue)}
+                    <td className="py-2 px-2.5 text-right whitespace-nowrap">
+                      <span className="font-bold text-rose-600 block">
+                        {formatCurrency(row.pendingRefundRevenue)}
+                      </span>
+                      {(row.pendingRefundRevenue > 0 || (row.vnpayPendingRefundRevenue ?? 0) > 0 || (row.codPendingRefundRevenue ?? 0) > 0) && (
+                        <span className="text-[10px] block">
+                          <span className="text-rose-600">VNP: {formatCurrency(row.vnpayPendingRefundRevenue ?? 0)}</span>
+                          {' · '}
+                          <span className="text-amber-700">COD: {formatCurrency(row.codPendingRefundRevenue ?? 0)}</span>
+                        </span>
+                      )}
                     </td>
-                    <td className="py-2.5 px-3 text-right font-medium text-indigo-700 whitespace-nowrap">
+                    <td className="py-2 px-2.5 text-right font-medium text-indigo-700 whitespace-nowrap">
                       {formatCurrency(row.refundedRevenue)}
                     </td>
-                    <td className="py-2.5 px-3 text-right font-bold text-slate-700 whitespace-nowrap">
+                    <td className="py-2 px-2 text-right font-bold text-slate-700 whitespace-nowrap">
                       {row.collectionRate.toFixed(1)}%
                     </td>
-                    <td className="py-2.5 px-2 text-center">
+                    <td className="py-2 px-2 text-center">
                       <ExternalLink className="w-3.5 h-3.5 text-orange-500 inline-block" />
                     </td>
                   </tr>
@@ -179,22 +190,40 @@ export const OrderFinancialReconciliationPanel: React.FC<OrderFinancialReconcili
               )}
             </tbody>
             {!loading && allRowsCount > 0 && data && (
-              <tfoot>
-                <tr className="bg-slate-100 border-t-2 border-slate-300 text-xs font-black text-slate-900">
-                  <td className="py-3 px-2.5 whitespace-nowrap">TỔNG KỲ ĐỐI SOÁT</td>
-                  <td className="py-3 px-3 text-right">{data.totalOrders}</td>
-                  <td className="py-3 px-3 text-right whitespace-nowrap">{formatCurrency(data.grossRevenue)}</td>
-                  <td className="py-3 px-3 text-right whitespace-nowrap text-slate-600">{formatCurrency(data.totalDiscountAmount)}</td>
-                  <td className="py-3 px-3 text-right whitespace-nowrap text-blue-700">{formatCurrency(data.vnpayCollectedRevenue)}</td>
-                  <td className="py-3 px-3 text-right whitespace-nowrap">{formatCurrency(data.codCollectedRevenue)}</td>
-                  <td className="py-3 px-3 text-right whitespace-nowrap text-emerald-700">{formatCurrency(data.netCollectedRevenue)}</td>
-                  <td className="py-3 px-3 text-right whitespace-nowrap text-cyan-700">{formatCurrency(data.vnpayPrepaidPendingRevenue)}</td>
-                  <td className="py-3 px-3 text-right whitespace-nowrap text-amber-700">{formatCurrency(data.pendingReconciliationRevenue)}</td>
-                  <td className="py-3 px-3 text-right whitespace-nowrap text-slate-700">{formatCurrency((data.cancelledUnpaidRevenue || 0) + (data.paymentFailedRevenue || 0))}</td>
-                  <td className="py-3 px-3 text-right whitespace-nowrap text-rose-700">{formatCurrency(data.pendingRefundRevenue)}</td>
-                  <td className="py-3 px-3 text-right whitespace-nowrap text-indigo-700">{formatCurrency(data.refundedRevenue)}</td>
-                  <td className="py-3 px-3 text-right whitespace-nowrap">{data.collectionRate.toFixed(1)}%</td>
-                  <td className="py-3 px-2" />
+              <tfoot className="sticky bottom-0 z-10">
+                <tr className="bg-slate-100 border-t-2 border-slate-300 text-[11px] font-black text-slate-900">
+                  <td className="py-2.5 px-2.5 whitespace-nowrap">TỔNG KỲ</td>
+                  <td className="py-2.5 px-2 text-right">{data.totalOrders}</td>
+                  <td className="py-2.5 px-2.5 text-right whitespace-nowrap">
+                    <span className="block">{formatCurrency(data.grossRevenue)}</span>
+                    {data.totalDiscountAmount > 0 && (
+                      <span className="text-[10px] font-semibold text-slate-600 block">
+                        -{formatCurrency(data.totalDiscountAmount)} KM
+                      </span>
+                    )}
+                  </td>
+                  <td className="py-2.5 px-2.5 text-right whitespace-nowrap">
+                    <span className="text-emerald-700 block">{formatCurrency(data.netCollectedRevenue)}</span>
+                    <span className="text-[10px] font-semibold text-slate-600 block">
+                      <span className="text-blue-700">VNP: {formatCurrency(data.vnpayCollectedRevenue)}</span>
+                      {' · '}
+                      <span>COD: {formatCurrency(data.codCollectedRevenue)}</span>
+                    </span>
+                  </td>
+                  <td className="py-2.5 px-2.5 text-right whitespace-nowrap text-cyan-700">{formatCurrency(data.vnpayPrepaidPendingRevenue)}</td>
+                  <td className="py-2.5 px-2.5 text-right whitespace-nowrap text-amber-700">{formatCurrency(data.pendingReconciliationRevenue)}</td>
+                  <td className="py-2.5 px-2.5 text-right whitespace-nowrap text-slate-700">{formatCurrency((data.cancelledUnpaidRevenue || 0) + (data.paymentFailedRevenue || 0))}</td>
+                  <td className="py-2.5 px-2.5 text-right whitespace-nowrap">
+                    <span className="text-rose-700 block">{formatCurrency(data.pendingRefundRevenue)}</span>
+                    <span className="text-[10px] font-semibold block">
+                      <span className="text-rose-600">VNP: {formatCurrency(data.vnpayPendingRefundRevenue ?? 0)}</span>
+                      {' · '}
+                      <span className="text-amber-800">COD: {formatCurrency(data.codPendingRefundRevenue ?? 0)}</span>
+                    </span>
+                  </td>
+                  <td className="py-2.5 px-2.5 text-right whitespace-nowrap text-indigo-700">{formatCurrency(data.refundedRevenue)}</td>
+                  <td className="py-2.5 px-2 text-right whitespace-nowrap">{data.collectionRate.toFixed(1)}%</td>
+                  <td className="py-2.5 px-2" />
                 </tr>
               </tfoot>
             )}
@@ -248,9 +277,9 @@ export const OrderFinancialReconciliationPanel: React.FC<OrderFinancialReconcili
                 <ExternalLink className="w-3.5 h-3.5" />
               </Link>
             </div>
-            <div className="overflow-x-auto bg-white rounded-lg border border-rose-200">
+            <div className="overflow-x-auto overflow-y-auto max-h-[240px] bg-white rounded-lg border border-rose-200">
               <table className="w-full text-left border-collapse text-xs">
-                <thead>
+                <thead className="sticky top-0 z-10">
                   <tr className="bg-rose-50 text-rose-900 border-b border-rose-200">
                     <th className="py-2 px-3 font-bold">Mã đơn</th>
                     <th className="py-2 px-3 font-bold">Khách hàng</th>
