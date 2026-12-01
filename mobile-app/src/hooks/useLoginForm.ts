@@ -1,13 +1,14 @@
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
 import { appAlert } from '../context/AlertContext';
 import { useNavigation } from '@react-navigation/native';
 import { useAuth } from '../context/AuthContext';
 import { authController } from '../controllers/auth-controller';
+import { API_CONFIG } from '../config/api.config';
+import { getLastLoginEmail } from '../utils/authStorage';
 
-// Redirect URI chuẩn đã được cấu hình trong Google Cloud Console (Authorized redirect URIs)
-const GOOGLE_OAUTH_REDIRECT_URI = 'http://localhost:3000';
-const FALLBACK_GOOGLE_CLIENT_ID =
-  '971830202071-8hihnd58780edc5aijaj9im0udqp7fbc.apps.googleusercontent.com';
+// Redirect URI chuẩn đã được cấu hình qua biến môi trường (Google Cloud Console Authorized redirect URIs)
+const GOOGLE_OAUTH_REDIRECT_URI = API_CONFIG.GOOGLE_OAUTH.REDIRECT_URI;
+const FALLBACK_GOOGLE_CLIENT_ID = API_CONFIG.GOOGLE_OAUTH.CLIENT_ID;
 
 /**
  * Custom Hook xử lý toàn bộ trạng thái và nghiệp vụ màn hình Đăng nhập trên Mobile (useLoginForm).
@@ -23,6 +24,19 @@ export const useLoginForm = () => {
   const [password, setPassword] = useState<string>('');
   const [showPassword, setShowPassword] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+
+  // Tự động điền lại email đăng nhập gần nhất trên thiết bị
+  useEffect(() => {
+    let mounted = true;
+    getLastLoginEmail().then((savedEmail) => {
+      if (mounted && savedEmail) {
+        setEmail((prev) => (prev ? prev : savedEmail));
+      }
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   // State phục vụ luồng đăng nhập bằng Google OAuth2
   const [isGoogleLoading, setIsGoogleLoading] = useState<boolean>(false);
@@ -80,7 +94,15 @@ export const useLoginForm = () => {
           clientId = res.data.clientId;
         }
       } catch {
-        // Dùng FALLBACK_GOOGLE_CLIENT_ID nếu mạng chậm
+        // Dùng FALLBACK_GOOGLE_CLIENT_ID từ .env nếu mạng chậm hoặc backend chưa kịp phản hồi
+      }
+
+      if (!clientId) {
+        appAlert(
+          'Thiếu cấu hình Google OAuth',
+          'Không lấy được Google Client ID từ máy chủ và chưa cấu hình EXPO_PUBLIC_GOOGLE_CLIENT_ID trong .env.'
+        );
+        return;
       }
 
       const params = new URLSearchParams({

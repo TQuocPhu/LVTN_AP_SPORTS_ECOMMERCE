@@ -3,6 +3,11 @@ import * as SecureStore from 'expo-secure-store';
 import { DeviceEventEmitter, Platform } from 'react-native';
 import { API_CONFIG } from '../config/api.config';
 import { TokenResponse } from '../types';
+import {
+  clearAuthSessionStorage,
+  isAuthRejectionError,
+  saveAuthTokens,
+} from '../utils/authStorage';
 
 const generateUUID = () => {
   return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
@@ -112,8 +117,7 @@ apiClient.interceptors.response.use(
         );
 
         if (!refreshToken) {
-          await SecureStore.deleteItemAsync(API_CONFIG.STORAGE_KEYS.ACCESS_TOKEN);
-          await SecureStore.deleteItemAsync(API_CONFIG.STORAGE_KEYS.USER_DATA);
+          await clearAuthSessionStorage();
           DeviceEventEmitter.emit('auth:session_revoked');
           processQueue(error, null);
           return Promise.reject(error);
@@ -137,16 +141,7 @@ apiClient.interceptors.response.use(
 
         const newTokens = res.data?.data;
         if (newTokens?.accessToken) {
-          await SecureStore.setItemAsync(
-            API_CONFIG.STORAGE_KEYS.ACCESS_TOKEN,
-            newTokens.accessToken
-          );
-          if (newTokens.refreshToken) {
-            await SecureStore.setItemAsync(
-              API_CONFIG.STORAGE_KEYS.REFRESH_TOKEN,
-              newTokens.refreshToken
-            );
-          }
+          await saveAuthTokens(newTokens);
 
           if (originalRequest.headers) {
             originalRequest.headers.Authorization = `Bearer ${newTokens.accessToken}`;
@@ -157,11 +152,12 @@ apiClient.interceptors.response.use(
         }
       } catch (refreshErr) {
         processQueue(refreshErr, null);
-        // Xóa token hết hạn / bị thu hồi khỏi SecureStore và thông báo AuthContext đồng bộ đăng xuất ngay
-        await SecureStore.deleteItemAsync(API_CONFIG.STORAGE_KEYS.ACCESS_TOKEN);
-        await SecureStore.deleteItemAsync(API_CONFIG.STORAGE_KEYS.REFRESH_TOKEN);
-        await SecureStore.deleteItemAsync(API_CONFIG.STORAGE_KEYS.USER_DATA);
-        DeviceEventEmitter.emit('auth:session_revoked');
+        // Chỉ xóa token & buộc đăng xuất khi Backend thực sự từ chối refresh token (400/401/403),
+        // tránh xóa nhầm phiên khi mất mạng / timeout / server tạm khởi động lại
+        if (isAuthRejectionError(refreshErr, true)) {
+          await clearAuthSessionStorage();
+          DeviceEventEmitter.emit('auth:session_revoked');
+        }
 
         // Nếu là GET request công khai (VD: xem chi tiết sản phẩm), thử gọi lại không kèm Authorization để không làm lỗi màn hình
         if (
