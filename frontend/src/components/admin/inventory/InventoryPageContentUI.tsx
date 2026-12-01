@@ -8,6 +8,8 @@ import { InventoryTransactionTable } from './InventoryTransactionTable';
 import { LowStockAlertsTable } from './LowStockAlertsTable';
 import { PendingPackingOrdersTable } from './PendingPackingOrdersTable';
 import { usePendingPackingOrders } from '@/hooks/usePendingPackingOrders';
+import { PendingReturnRestockTable } from './PendingReturnRestockTable';
+import { usePendingReturnRestockOrders } from '@/hooks/usePendingReturnRestockOrders';
 import { CreateImportModal } from './CreateImportModal';
 import { CreateExportModal } from './CreateExportModal';
 import { StockAdjustmentModal } from './StockAdjustmentModal';
@@ -34,6 +36,9 @@ export function InventoryPageContentUI() {
   const inventoryHook = useWarehouseInventory();
   const suppliersHook = useSuppliers();
   const packingHook = usePendingPackingOrders();
+  const returnRestockHook = usePendingReturnRestockOrders(() => {
+    inventoryHook.refreshAll();
+  });
 
   return (
     <div className="space-y-6 pb-12">
@@ -131,6 +136,21 @@ export function InventoryPageContentUI() {
             <span className="w-2.5 h-2.5 rounded-full bg-indigo-600 animate-ping absolute top-0 right-2" />
           )}
         </button>
+
+        <button
+          onClick={() => inventoryHook.setActiveTab('returns')}
+          className={`pb-3.5 px-4 text-xs font-black uppercase tracking-wider transition-all flex items-center gap-2 border-b-2 relative cursor-pointer ${
+            inventoryHook.activeTab === 'returns'
+              ? 'border-rose-600 text-rose-600'
+              : 'border-transparent text-slate-400 hover:text-slate-600'
+          }`}
+        >
+          <RotateCcw className="w-4 h-4" />
+          <span>Hàng Hoàn Trả Về Kho ({returnRestockHook.orders.length})</span>
+          {returnRestockHook.orders.length > 0 && (
+            <span className="w-2.5 h-2.5 rounded-full bg-rose-600 animate-ping absolute top-0 right-2" />
+          )}
+        </button>
       </div>
 
       {/* Active Tab Content */}
@@ -161,7 +181,7 @@ export function InventoryPageContentUI() {
           items={inventoryHook.lowStockItems}
           onOpenImportModal={(items) => inventoryHook.openImportModal(items)}
         />
-      ) : (
+      ) : inventoryHook.activeTab === 'packing' ? (
         <PendingPackingOrdersTable
           orders={packingHook.orders}
           loading={packingHook.loading}
@@ -171,6 +191,24 @@ export function InventoryPageContentUI() {
             packingHook.handleOrderPacked(updated);
             inventoryHook.refreshAll();
           }}
+        />
+      ) : (
+        <PendingReturnRestockTable
+          orders={returnRestockHook.orders}
+          loading={returnRestockHook.loading}
+          inspectingOrder={returnRestockHook.inspectingOrder}
+          decision={returnRestockHook.decision}
+          note={returnRestockHook.note}
+          formError={returnRestockHook.formError}
+          submitting={returnRestockHook.submitting}
+          onRefresh={returnRestockHook.refreshOrders}
+          onOpenInspectModal={returnRestockHook.openInspectModal}
+          onCloseInspectModal={returnRestockHook.closeInspectModal}
+          onDecisionChange={returnRestockHook.handleDecisionChange}
+          onNoteChange={returnRestockHook.handleNoteChange}
+          onSubmitInspection={returnRestockHook.submitInspection}
+          formatCurrency={returnRestockHook.formatCurrency}
+          formatDate={returnRestockHook.formatDate}
         />
       )}
 

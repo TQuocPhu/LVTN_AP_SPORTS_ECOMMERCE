@@ -1,5 +1,6 @@
 package com.web.ap_sports.controller.warehouse;
 
+import com.web.ap_sports.dto.request.warehouse.RestockReturnedOrderRequest;
 import com.web.ap_sports.dto.request.warehouse.VerifyOrderPackRequest;
 import com.web.ap_sports.dto.response.ApiResponse;
 import com.web.ap_sports.dto.response.admin.AdminOrderDetailResponse;
@@ -43,5 +44,26 @@ public class WarehouseFulfillmentController {
     public ResponseEntity<ApiResponse<List<AdminOrderDetailResponse>>> getOrdersPendingPacking() {
         List<AdminOrderDetailResponse> list = fulfillmentService.getOrdersPendingPacking();
         return ResponseEntity.ok(ApiResponse.success("Lấy danh sách đơn hàng chờ đóng gói thành công.", list));
+    }
+
+    /**
+     * GET /api/v1/warehouse/fulfillment/orders/pending-return-restock: Lấy danh sách đơn trả hàng (returned) chờ kiểm tra hàng hoàn
+     */
+    @GetMapping("/orders/pending-return-restock")
+    public ResponseEntity<ApiResponse<List<AdminOrderDetailResponse>>> getPendingReturnRestockOrders() {
+        List<AdminOrderDetailResponse> list = fulfillmentService.getPendingReturnRestockOrders();
+        return ResponseEntity.ok(ApiResponse.success("Lấy danh sách đơn trả hàng chờ kiểm kho thành công.", list));
+    }
+
+    /**
+     * POST /api/v1/warehouse/fulfillment/orders/{orderId}/inspect-return: Xác nhận kiểm hàng hoàn (Nhập lại kho hoặc Đánh dấu hàng lỗi)
+     */
+    @PostMapping("/orders/{orderId}/inspect-return")
+    public ResponseEntity<ApiResponse<AdminOrderDetailResponse>> inspectReturnedOrder(
+            @PathVariable Long orderId,
+            @Valid @RequestBody RestockReturnedOrderRequest request,
+            Authentication authentication) {
+        AdminOrderDetailResponse response = fulfillmentService.processReturnInspection(orderId, request, authentication.getName());
+        return ResponseEntity.ok(ApiResponse.success("Đã cập nhật kết quả kiểm tra hàng hoàn thành công!", response));
     }
 }

@@ -203,7 +203,7 @@ export function useWarehouseInventory() {
     useState<InventoryTransaction | null>(null);
 
   // Quản lý tab đang mở và các modal trên trang Quản lý kho (đưa toàn bộ useState về Hook chuẩn kiến trúc 7 tầng)
-  const [activeTab, setActiveTab] = useState<'transactions' | 'low-stock' | 'packing'>('transactions');
+  const [activeTab, setActiveTab] = useState<'transactions' | 'low-stock' | 'packing' | 'returns'>('transactions');
   const [isImportModalOpen, setIsImportModalOpen] = useState<boolean>(false);
   const [importModalLowStockItems, setImportModalLowStockItems] = useState<LowStockItem[] | undefined>(undefined);
   const [isExportModalOpen, setIsExportModalOpen] = useState<boolean>(false);

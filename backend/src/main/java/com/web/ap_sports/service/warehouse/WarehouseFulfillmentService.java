@@ -1,5 +1,6 @@
 package com.web.ap_sports.service.warehouse;
 
+import com.web.ap_sports.dto.request.warehouse.RestockReturnedOrderRequest;
 import com.web.ap_sports.dto.request.warehouse.VerifyOrderPackRequest;
 import com.web.ap_sports.dto.response.admin.AdminOrderDetailResponse;
 
@@ -24,4 +25,14 @@ public interface WarehouseFulfillmentService {
      * Lấy danh sách các đơn hàng đã duyệt (confirmed) đang chờ bộ phận kho đóng gói và xuất kho.
      */
     List<AdminOrderDetailResponse> getOrdersPendingPacking();
+
+    /**
+     * Lấy danh sách đơn trả hàng (returned) chưa được bộ phận kho kiểm tra để nhập lại kho hoặc đánh dấu hàng lỗi.
+     */
+    List<AdminOrderDetailResponse> getPendingReturnRestockOrders();
+
+    /**
+     * Thủ kho / Quản trị viên xác nhận kết quả kiểm hàng hoàn (RESTOCKED hoặc DAMAGED).
+     */
+    AdminOrderDetailResponse processReturnInspection(Long orderId, RestockReturnedOrderRequest request, String staffEmail);
 }

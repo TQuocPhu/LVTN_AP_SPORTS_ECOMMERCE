@@ -5,12 +5,14 @@ import com.web.ap_sports.config.VNPayConfig;
 import com.web.ap_sports.controller.common.DemoLogisticsController;
 import com.web.ap_sports.dto.request.admin.CancelOrderRequest;
 import com.web.ap_sports.dto.request.admin.UpdateOrderStatusRequest;
+import com.web.ap_sports.dto.request.warehouse.RestockReturnedOrderRequest;
 import com.web.ap_sports.dto.request.warehouse.VerifyOrderPackRequest;
 import com.web.ap_sports.dto.response.ApiResponse;
 import com.web.ap_sports.dto.response.admin.AdminOrderDetailResponse;
 import com.web.ap_sports.dto.response.customer.OrderResponse;
 import com.web.ap_sports.entity.*;
 import com.web.ap_sports.enums.OrderStatus;
+import com.web.ap_sports.enums.UserStatus;
 import com.web.ap_sports.event.OrderCancelledByCustomerEvent;
 import com.web.ap_sports.event.OrderStatusChangedEvent;
 import com.web.ap_sports.exception.AppException;
@@ -186,7 +188,8 @@ class OrderLifecycleFulfillmentAndLogisticsTest {
                 notificationService,
                 new ObjectMapper(),
                 inventoryTransactionRepository,
-                orderRealtimePublisher
+                orderRealtimePublisher,
+                orderInventoryService
         );
 
         demoLogisticsController = new DemoLogisticsController(adminOrderService, userRepository);
@@ -554,5 +557,212 @@ class OrderLifecycleFulfillmentAndLogisticsTest {
         AdminOrderDetailResponse maskedData = res.getBody().getData();
         assertEquals("098****655", maskedData.getCustomerPhone(), "Số điện thoại 0988776655 phải được che thành 098****655");
         assertEquals("c***@gmail.com", maskedData.getCustomerEmail(), "Email customer@gmail.com phải được che thành c***@gmail.com");
+    }
+
+    @Test
+    @DisplayName("TC-MGT-12: Phân công Shipper tại Portal 2 giữ nguyên status 'shipped', cho gom cùng tỉnh, chặn khác tỉnh & chặn khi Shipper đang giao 'shipping'")
+    void assignShipperToOrder_EnforcesSameProvinceAndBlocksWhenShipperOnRoute() {
+        shipperUser.setStatus(UserStatus.active);
+        ShippingAddress canThoTarget = ShippingAddress.builder()
+                .id(11L).user(customerUser).fullName("Khách Cần Thơ").phone("0912345678")
+                .address("99 Nguyễn Văn Cừ").city("Thành phố Cần Thơ").build();
+        Order targetOrder = Order.builder()
+                .id(501L).orderCode("AP2026501").user(customerUser).shippingAddress(canThoTarget)
+                .totalPrice(new BigDecimal("1000000")).shippingFee(BigDecimal.ZERO)
+                .discountAmount(BigDecimal.ZERO).finalAmount(new BigDecimal("1000000"))
+                .status(OrderStatus.shipped).build();
+
+        Order queuedSameProvince = Order.builder()
+                .id(500L).orderCode("AP2026001").user(customerUser)
+                .shippingAddress(ShippingAddress.builder().city("TP. Cần Thơ").address("123 Đường 3/2").build())
+                .status(OrderStatus.shipped).assignedShipper(shipperUser).build();
+
+        when(userRepository.findByEmail("station@ghn.vn")).thenReturn(Optional.of(adminUser));
+        when(orderRepository.findByIdForUpdate(501L)).thenReturn(Optional.of(targetOrder));
+        when(userRepository.findById(40L)).thenReturn(Optional.of(shipperUser));
+
+        // 1. Cùng tỉnh ('TP. Cần Thơ' vs 'Thành phố Cần Thơ') ở trạng thái 'shipped' -> Hợp lệ & giữ nguyên status 'shipped'
+        when(orderRepository.findByAssignedShipperIdAndStatusInWithAddress(eq(40L), anyList()))
+                .thenReturn(List.of(queuedSameProvince));
+        when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(orderItemRepository.findByOrderId(501L)).thenReturn(Collections.emptyList());
+        when(orderStatusHistoryRepository.findByOrderIdOrderByCreatedAtDesc(501L)).thenReturn(Collections.emptyList());
+
+        AdminOrderDetailResponse assignedRes = adminOrderService.assignShipperToOrder(501L, 40L, "Gom chuyến Cần Thơ", "station@ghn.vn");
+        assertEquals("shipped", assignedRes.getStatus(), "Phải giữ nguyên trạng thái 'shipped' để Shipper tự bấm xuất bến trên Portal 3");
+        assertEquals(shipperUser, targetOrder.getAssignedShipper());
+
+        // 2. Tài xế đang giữ đơn 'shipped' ở tỉnh khác (TP. Hồ Chí Minh) -> Chặn 400
+        Order queuedOtherProvince = Order.builder()
+                .id(502L).orderCode("AP2026502").user(customerUser)
+                .shippingAddress(ShippingAddress.builder().city("TP. Hồ Chí Minh").address("10 Lê Lợi").build())
+                .status(OrderStatus.shipped).assignedShipper(shipperUser).build();
+        when(orderRepository.findByAssignedShipperIdAndStatusInWithAddress(eq(40L), anyList()))
+                .thenReturn(List.of(queuedOtherProvince));
+
+        AppException exDiffProvince = assertThrows(AppException.class,
+                () -> adminOrderService.assignShipperToOrder(501L, 40L, null, "station@ghn.vn"));
+        assertEquals(HttpStatus.BAD_REQUEST, exDiffProvince.getStatus());
+
+        // 3. Tài xế đang có đơn 'shipping' đang chạy ngoài đường -> Chặn tuyệt đối kể cả cùng tỉnh
+        queuedSameProvince.setStatus(OrderStatus.shipping);
+        when(orderRepository.findByAssignedShipperIdAndStatusInWithAddress(eq(40L), anyList()))
+                .thenReturn(List.of(queuedSameProvince));
+
+        AppException exOnRoute = assertThrows(AppException.class,
+                () -> adminOrderService.assignShipperToOrder(501L, 40L, null, "station@ghn.vn"));
+        assertEquals(HttpStatus.BAD_REQUEST, exOnRoute.getStatus());
+    }
+
+    @Test
+    @DisplayName("TC-MGT-13: Shipper bấm Xuất bến 1 lượt (batchStartDeliveryByShipper) -> Chuyển đồng loạt cùng tỉnh sang 'shipping', chặn khác tỉnh & chống IDOR")
+    void batchStartDeliveryByShipper_StartsSameProvinceBatchAndBlocksCrossProvinceOrForeignOrders() {
+        shipperUser.setStatus(UserStatus.active);
+        User otherShipper = User.builder().id(41L).name("Shipper Khác").email("other@ghn.vn")
+                .role(Role.builder().id(5L).name("GHN_SHIPPER").build()).build();
+
+        Order o1 = Order.builder()
+                .id(601L).orderCode("AP2026601").user(customerUser)
+                .shippingAddress(ShippingAddress.builder().city("Cần Thơ").address("Ninh Kiều").build())
+                .totalPrice(new BigDecimal("500000")).shippingFee(BigDecimal.ZERO).discountAmount(BigDecimal.ZERO).finalAmount(new BigDecimal("500000"))
+                .status(OrderStatus.shipped).assignedShipper(shipperUser).build();
+        Order o2 = Order.builder()
+                .id(602L).orderCode("AP2026602").user(customerUser)
+                .shippingAddress(ShippingAddress.builder().city("TP. Cần Thơ").address("Bình Thủy").build())
+                .totalPrice(new BigDecimal("600000")).shippingFee(BigDecimal.ZERO).discountAmount(BigDecimal.ZERO).finalAmount(new BigDecimal("600000"))
+                .status(OrderStatus.shipped).assignedShipper(shipperUser).build();
+
+        when(userRepository.findByEmail("shipper@ghn.vn")).thenReturn(Optional.of(shipperUser));
+        when(orderRepository.findByAssignedShipperIdAndStatusInWithAddress(40L, List.of(OrderStatus.shipping)))
+                .thenReturn(Collections.emptyList());
+
+        // 1. Chống IDOR: Có 1 đơn thuộc tài xế khác -> 403 FORBIDDEN
+        o2.setAssignedShipper(otherShipper);
+        when(orderRepository.findByIdInForUpdate(List.of(601L, 602L))).thenReturn(List.of(o1, o2));
+        AppException exIdor = assertThrows(AppException.class,
+                () -> adminOrderService.batchStartDeliveryByShipper(List.of(602L, 601L), null, "shipper@ghn.vn"));
+        assertEquals(HttpStatus.FORBIDDEN, exIdor.getStatus());
+
+        // 2. Chặn trộn 2 tỉnh khác nhau trong 1 lượt xuất bến -> 400 BAD_REQUEST
+        o2.setAssignedShipper(shipperUser);
+        o2.getShippingAddress().setCity("An Giang");
+        AppException exMixedProvince = assertThrows(AppException.class,
+                () -> adminOrderService.batchStartDeliveryByShipper(List.of(601L, 602L), null, "shipper@ghn.vn"));
+        assertEquals(HttpStatus.BAD_REQUEST, exMixedProvince.getStatus());
+
+        // 3. Hợp lệ cùng tỉnh Cần Thơ -> Chuyển đồng loạt sang 'shipping'
+        o2.getShippingAddress().setCity("TP. Cần Thơ");
+        when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(orderItemRepository.findByOrderId(anyLong())).thenReturn(Collections.emptyList());
+        when(orderStatusHistoryRepository.findByOrderIdOrderByCreatedAtDesc(anyLong())).thenReturn(Collections.emptyList());
+
+        List<AdminOrderDetailResponse> res = adminOrderService.batchStartDeliveryByShipper(List.of(601L, 602L), "Xuất bến Cần Thơ", "shipper@ghn.vn");
+        assertEquals(2, res.size());
+        assertEquals("shipping", o1.getStatus().getValue());
+        assertEquals("shipping", o2.getStatus().getValue());
+        verify(eventPublisher, times(2)).publishEvent(any(OrderStatusChangedEvent.class));
+    }
+
+    @Test
+    @DisplayName("TC-MGT-14: Báo sự cố trả đơn về trạm (returnOrderToStation) -> Chống IDOR 403, chặn sai trạng thái, đưa đơn 'shipping' về 'shipped' & gỡ tài xế cũ")
+    void returnOrderToStation_ResetsToShippedAndClearsShipperWithIdorCheck() {
+        User otherShipper = User.builder().id(41L).name("Shipper Khác").email("other@ghn.vn")
+                .role(Role.builder().id(5L).name("GHN_SHIPPER").build()).build();
+
+        sampleOrder.setStatus(OrderStatus.shipping);
+        sampleOrder.setAssignedShipper(shipperUser);
+
+        when(userRepository.findByEmail("other@ghn.vn")).thenReturn(Optional.of(otherShipper));
+        when(userRepository.findByEmail("shipper@ghn.vn")).thenReturn(Optional.of(shipperUser));
+        when(orderRepository.findByIdForUpdate(500L)).thenReturn(Optional.of(sampleOrder));
+
+        // 1. Tài xế khác cố tình trả đơn không phải của mình -> 403 FORBIDDEN
+        AppException exIdor = assertThrows(AppException.class,
+                () -> adminOrderService.returnOrderToStation(500L, "Hỏng xe", "other@ghn.vn"));
+        assertEquals(HttpStatus.FORBIDDEN, exIdor.getStatus());
+
+        // 2. Chính tài xế phụ trách báo sự cố hợp lệ -> quay về 'shipped' và gỡ assignedShipper
+        when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(paymentRepository.findByOrderId(500L)).thenReturn(Optional.empty());
+        when(orderItemRepository.findByOrderId(500L)).thenReturn(Collections.emptyList());
+        when(orderStatusHistoryRepository.findByOrderIdOrderByCreatedAtDesc(500L)).thenReturn(Collections.emptyList());
+
+        AdminOrderDetailResponse res = adminOrderService.returnOrderToStation(
+                500L, "Phương tiện gặp sự cố / Hỏng xe giữa đường", "shipper@ghn.vn"
+        );
+
+        assertEquals("shipped", res.getStatus(), "Đơn báo sự cố phải quay về 'shipped' tại trạm");
+        assertNull(sampleOrder.getAssignedShipper(), "Phải gỡ tài xế cũ để giải phóng tuyến và cho phép Portal 2 gán tài xế mới");
+        verify(eventPublisher, times(1)).publishEvent(any(OrderStatusChangedEvent.class));
+
+        // 3. Nếu đơn đã quay về 'shipped' mà gọi lại returnOrderToStation -> 400 BAD_REQUEST
+        AppException exWrongStatus = assertThrows(AppException.class,
+                () -> adminOrderService.returnOrderToStation(500L, "Hỏng xe lần 2", "shipper@ghn.vn"));
+        assertEquals(HttpStatus.BAD_REQUEST, exWrongStatus.getStatus());
+    }
+
+    @Test
+    @DisplayName("TC-MGT-15: Kiểm hàng hoàn tại Kho (processReturnInspection) -> Nhánh RESTOCKED cộng kho + lập PNK-TH, nhánh DAMAGED không cộng kho & chặn STAFF / xử lý lặp")
+    void processReturnInspection_RestockedVsDamagedAndGuards() {
+        sampleOrder.setStatus(OrderStatus.returned);
+        sampleOrder.setStockReleased(false);
+        sampleOrder.setReturnInspectionResult(null);
+
+        when(userRepository.findByEmail("staff@apsports.com")).thenReturn(Optional.of(staffUser));
+        when(userRepository.findByEmail("warehouse@apsports.com")).thenReturn(Optional.of(warehouseUser));
+
+        // 1. STAFF bán hàng không được phép xử lý nhập hàng hoàn -> 403 FORBIDDEN
+        AppException exRole = assertThrows(AppException.class,
+                () -> warehouseFulfillmentService.processReturnInspection(
+                        500L, new RestockReturnedOrderRequest("RESTOCKED", "Đạt chuẩn"), "staff@apsports.com"));
+        assertEquals(HttpStatus.FORBIDDEN, exRole.getStatus());
+
+        // 2. Chọn DAMAGED nhưng để trống lý do -> 400 BAD_REQUEST
+        AppException exEmptyReason = assertThrows(AppException.class,
+                () -> warehouseFulfillmentService.processReturnInspection(
+                        500L, new RestockReturnedOrderRequest("DAMAGED", "   "), "warehouse@apsports.com"));
+        assertEquals(HttpStatus.BAD_REQUEST, exEmptyReason.getStatus());
+
+        // 3. Nhánh RESTOCKED hợp lệ -> Gọi releaseOrderResources + tạo phiếu nhập PNK-TH + lưu trạng thái
+        when(orderRepository.findByIdForUpdate(500L)).thenReturn(Optional.of(sampleOrder));
+        when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(orderItemRepository.findByOrderId(500L)).thenReturn(List.of(sampleOrderItem));
+        when(orderRepository.findById(500L)).thenReturn(Optional.of(sampleOrder));
+        when(paymentRepository.findByOrderId(500L)).thenReturn(Optional.empty());
+        when(orderStatusHistoryRepository.findByOrderIdOrderByCreatedAtDesc(500L)).thenReturn(Collections.emptyList());
+
+        AdminOrderDetailResponse restockedRes = warehouseFulfillmentService.processReturnInspection(
+                500L, new RestockReturnedOrderRequest("RESTOCKED", "Nguyên tem mác"), "warehouse@apsports.com"
+        );
+        assertEquals("RESTOCKED", restockedRes.getReturnInspectionResult());
+        verify(orderInventoryService, times(1)).releaseOrderResources(sampleOrder, false);
+        verify(inventoryTransactionRepository, times(1)).save(argThat(tx ->
+                tx.getType() == InventoryTransaction.TransactionType.IMPORT
+                        && "PNK-TH-AP2026001".equals(tx.getCode())
+        ));
+
+        // 4. Chặn xử lý lặp lại trên đơn đã kiểm hàng hoàn -> 400 BAD_REQUEST
+        AppException exDuplicate = assertThrows(AppException.class,
+                () -> warehouseFulfillmentService.processReturnInspection(
+                        500L, new RestockReturnedOrderRequest("DAMAGED", "Lý do khác"), "warehouse@apsports.com"));
+        assertEquals(HttpStatus.BAD_REQUEST, exDuplicate.getStatus());
+
+        // 5. Kiểm tra nhánh DAMAGED trên đơn trả hàng khác: KHÔNG cộng kho, vẫn lưu DAMAGED
+        Order damagedOrder = Order.builder()
+                .id(509L).orderCode("AP2026509").user(customerUser)
+                .totalPrice(new BigDecimal("1000000")).shippingFee(BigDecimal.ZERO)
+                .discountAmount(BigDecimal.ZERO).finalAmount(new BigDecimal("1000000"))
+                .status(OrderStatus.returned).stockReleased(false).returnInspectionResult(null).build();
+        when(orderRepository.findByIdForUpdate(509L)).thenReturn(Optional.of(damagedOrder));
+        when(orderRepository.findById(509L)).thenReturn(Optional.of(damagedOrder));
+        when(paymentRepository.findByOrderId(509L)).thenReturn(Optional.empty());
+        when(orderStatusHistoryRepository.findByOrderIdOrderByCreatedAtDesc(509L)).thenReturn(Collections.emptyList());
+
+        AdminOrderDetailResponse damagedRes = warehouseFulfillmentService.processReturnInspection(
+                509L, new RestockReturnedOrderRequest("DAMAGED", "Rách đế giày, không thể bán lại"), "warehouse@apsports.com"
+        );
+        assertEquals("DAMAGED", damagedRes.getReturnInspectionResult());
+        assertFalse(damagedOrder.isStockReleased(), "Hàng lỗi không được bật cờ hoàn kho");
+        verify(orderInventoryService, never()).releaseOrderResources(damagedOrder, false);
     }
 }
