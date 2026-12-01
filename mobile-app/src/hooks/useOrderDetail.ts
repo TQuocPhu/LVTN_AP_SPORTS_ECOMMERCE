@@ -66,7 +66,10 @@ export const useOrderDetail = (orderIdentifier: string) => {
               const res = await customerOrderController.completeOrder(order.orderCode);
               setOrder(res.data);
               if (!res.data?.deliveryReview) {
-                setIsDeliveryReviewModalOpen(true);
+                // Trì hoãn nhẹ 250ms để Modal xác nhận của AlertContext đóng hẳn trên iOS/Android trước khi mở Modal đánh giá giao hàng
+                setTimeout(() => {
+                  setIsDeliveryReviewModalOpen(true);
+                }, 250);
               } else {
                 appAlert('Thành công', 'Đơn hàng đã được xác nhận hoàn tất!');
               }

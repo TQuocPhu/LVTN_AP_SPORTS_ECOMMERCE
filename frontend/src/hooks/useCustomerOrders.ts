@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { OrderResponse } from '@/types/order';
+import { DeliveryReview } from '@/types/delivery-review';
 import { customerOrderController } from '@/controllers/customer-order-controller';
 import { orderController } from '@/controllers/order-controller';
 import { useCart } from '@/context/CartContext';
@@ -56,6 +57,10 @@ export function useCustomerOrders() {
     order: OrderResponse | null;
     reason: string;
   }>({ type: null, order: null, reason: '' });
+
+  // Quản lý modal đánh giá chất lượng giao hàng & shipper sau khi hoàn tất đơn hàng
+  const [deliveryReviewOrder, setDeliveryReviewOrder] = useState<OrderResponse | null>(null);
+  const [isDeliveryReviewModalOpen, setIsDeliveryReviewModalOpen] = useState<boolean>(false);
 
   // Cập nhật tiến trình xe giao hàng mỗi 2 giây khi đang mở modal chi tiết đơn hàng
   useEffect(() => {
@@ -192,6 +197,11 @@ export function useCustomerOrders() {
         }
       }
       handleCloseActionModal();
+      // Nếu vừa xác nhận nhận hàng thành công và đơn chưa có đánh giá giao hàng -> tự động mở modal đánh giá shipper
+      if (type === 'complete' && res?.data && !res.data.deliveryReview) {
+        setDeliveryReviewOrder(res.data);
+        setIsDeliveryReviewModalOpen(true);
+      }
       fetchOrders();
       setTimeout(() => setToastMessage(null), 3500);
     } catch (err: any) {
@@ -276,6 +286,42 @@ export function useCustomerOrders() {
     []
   );
 
+  // Mở modal đánh giá giao hàng & shipper cho một đơn hàng đã hoàn tất
+  const handleOpenDeliveryReviewModal = useCallback((order: OrderResponse) => {
+    setDeliveryReviewOrder(order);
+    setIsDeliveryReviewModalOpen(true);
+  }, []);
+
+  // Đóng modal đánh giá giao hàng & shipper
+  const handleCloseDeliveryReviewModal = useCallback(() => {
+    setIsDeliveryReviewModalOpen(false);
+    setDeliveryReviewOrder(null);
+  }, []);
+
+  // Cập nhật danh sách đơn và đơn đang xem chi tiết ngay sau khi gửi đánh giá giao hàng thành công
+  const handleDeliveryReviewSuccess = useCallback(
+    (review: DeliveryReview) => {
+      const targetCode = deliveryReviewOrder?.orderCode;
+      if (targetCode) {
+        setOrders((prev) =>
+          prev.map((o) =>
+            o.orderCode === targetCode ? { ...o, deliveryReview: review } : o
+          )
+        );
+        setSelectedOrder((prev) =>
+          prev && prev.orderCode === targetCode
+            ? { ...prev, deliveryReview: review }
+            : prev
+        );
+      }
+      setIsDeliveryReviewModalOpen(false);
+      setDeliveryReviewOrder(null);
+      setToastMessage('Cảm ơn bạn đã đánh giá chất lượng giao hàng!');
+      setTimeout(() => setToastMessage(null), 3500);
+    },
+    [deliveryReviewOrder]
+  );
+
   return {
     orders,
     loading,
@@ -309,6 +355,11 @@ export function useCustomerOrders() {
     handleOpenActionModal,
     handleCloseActionModal,
     handleConfirmAction,
+    deliveryReviewOrder,
+    isDeliveryReviewModalOpen,
+    handleOpenDeliveryReviewModal,
+    handleCloseDeliveryReviewModal,
+    handleDeliveryReviewSuccess,
     canRetryVNPay,
     handleRetryVNPay,
     startDate,

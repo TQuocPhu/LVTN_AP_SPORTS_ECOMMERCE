@@ -29,6 +29,7 @@ import {
   Star,
   Check,
   Calendar,
+  MessageSquare,
 } from "lucide-react";
 import {
   useCustomerOrders,
@@ -38,6 +39,7 @@ import { useCustomerOrderReviewModal } from "@/hooks/useCustomerOrderReviewModal
 import { OrderItem } from "@/types/order";
 import { CustomerOrderDetailModalUI } from "./CustomerOrderDetailModalUI";
 import { CustomerOrderReviewModalUI } from "./CustomerOrderReviewModalUI";
+import { DeliveryReviewModal } from "./DeliveryReviewModal";
 import PageHeaderBanner from "@/components/ui/PageHeaderBanner";
 
 export function CustomerOrdersContentUI() {
@@ -74,6 +76,11 @@ export function CustomerOrdersContentUI() {
     handleOpenActionModal,
     handleCloseActionModal,
     handleConfirmAction,
+    deliveryReviewOrder,
+    isDeliveryReviewModalOpen,
+    handleOpenDeliveryReviewModal,
+    handleCloseDeliveryReviewModal,
+    handleDeliveryReviewSuccess,
     canRetryVNPay,
     handleRetryVNPay,
     refetch,
@@ -535,6 +542,60 @@ export function CustomerOrdersContentUI() {
                     ))}
                   </div>
 
+                  {/* Tóm tắt đánh giá giao hàng nếu khách hàng đã đánh giá */}
+                  {order.deliveryReview && (
+                    <div className="mb-3 rounded-xl border border-amber-200 dark:border-amber-800/60 bg-amber-50/70 dark:bg-amber-950/20 px-3.5 py-2.5 space-y-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-black text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                          <Truck className="w-3.5 h-3.5 text-orange-600 dark:text-orange-400" />
+                          <span>Đánh giá giao hàng &amp; shipper:</span>
+                        </span>
+                        <div className="flex items-center gap-0.5">
+                          {[1, 2, 3, 4, 5].map((s) => (
+                            <Star
+                              key={s}
+                              className={`w-3.5 h-3.5 ${
+                                s <= (order.deliveryReview?.rating || 0)
+                                  ? "fill-amber-400 text-amber-400"
+                                  : "text-slate-300 dark:text-slate-700"
+                              }`}
+                            />
+                          ))}
+                        </div>
+                      </div>
+                      {order.deliveryReview.tags && order.deliveryReview.tags.length > 0 && (
+                        <div className="flex flex-wrap gap-1">
+                          {order.deliveryReview.tags.map((t) => (
+                            <span
+                              key={t}
+                              className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white dark:bg-slate-800 border border-amber-200 dark:border-slate-700 text-slate-700 dark:text-slate-300"
+                            >
+                              {t}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                      {order.deliveryReview.comment && (
+                        <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                          “{order.deliveryReview.comment}”
+                        </p>
+                      )}
+                      {order.deliveryReview.adminReply && (
+                        <div className="rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-2.5 py-2 text-[11px]">
+                          <div className="font-bold text-orange-600 dark:text-orange-400 flex items-center gap-1 mb-0.5">
+                            <MessageSquare className="w-3 h-3" />
+                            <span>
+                              Phản hồi từ CSKH ({order.deliveryReview.repliedByName || "AP Sports"})
+                            </span>
+                          </div>
+                          <p className="text-slate-700 dark:text-slate-300">
+                            {order.deliveryReview.adminReply}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   {/* Card Footer Breakdown & Action Buttons */}
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between border-t border-slate-100 dark:border-slate-800 pt-3 gap-3">
                     <div>
@@ -596,6 +657,17 @@ export function CustomerOrdersContentUI() {
                         </button>
                       )}
 
+                      {currentStatus === "completed" && !order.deliveryReview && (
+                        <button
+                          type="button"
+                          onClick={() => handleOpenDeliveryReviewModal(order)}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-extrabold text-xs shadow-sm transition-all cursor-pointer"
+                        >
+                          <Truck className="w-3.5 h-3.5" />
+                          <span>Đánh Giá Giao Hàng &amp; Shipper</span>
+                        </button>
+                      )}
+
                       {isReturnable && (
                         <button
                           type="button"
@@ -651,6 +723,7 @@ export function CustomerOrdersContentUI() {
           onClose={handleCloseDetailModal}
           onOpenActionModal={handleOpenActionModal}
           onOpenReviewModal={openReviewModal}
+          onOpenDeliveryReviewModal={handleOpenDeliveryReviewModal}
           formatCurrency={formatCurrency}
           formatDate={formatDate}
         />
@@ -673,6 +746,18 @@ export function CustomerOrdersContentUI() {
           onClose={closeReviewModal}
           onSubmit={submitReview}
         />
+
+        {/* Modal đánh giá dịch vụ giao hàng & shipper */}
+        {deliveryReviewOrder && (
+          <DeliveryReviewModal
+            isOpen={isDeliveryReviewModalOpen}
+            orderCode={deliveryReviewOrder.orderCode}
+            shipperName={deliveryReviewOrder.shipperName}
+            shippingProvider={deliveryReviewOrder.shippingProvider}
+            onClose={handleCloseDeliveryReviewModal}
+            onSuccess={handleDeliveryReviewSuccess}
+          />
+        )}
 
         {/* Confirmation Modal for Cancel, Return, or Complete */}
         {actionModal.type && actionModal.order && (
