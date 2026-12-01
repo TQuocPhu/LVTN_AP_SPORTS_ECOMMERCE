@@ -123,4 +123,73 @@ public interface OrderRepository extends JpaRepository<Order, Long>, JpaSpecific
     List<Long> findExpiredPendingVNPayOrderIds(
             @org.springframework.data.repository.query.Param("cutoffTime") java.time.LocalDateTime cutoffTime
     );
+
+    /**
+     * Lấy danh sách đơn hàng theo tài xế được gán (assigned_shipper_id) và trạng thái kèm địa chỉ nhận hàng.
+     */
+    @Query("SELECT o FROM Order o LEFT JOIN FETCH o.shippingAddress " +
+           "WHERE o.assignedShipper IS NOT NULL AND o.assignedShipper.id = :shipperId AND o.status = :status")
+    List<Order> findByAssignedShipperIdAndStatusWithAddress(
+            @org.springframework.data.repository.query.Param("shipperId") Long shipperId,
+            @org.springframework.data.repository.query.Param("status") OrderStatus status
+    );
+
+    /**
+     * Lấy toàn bộ đơn hàng đang ở một trạng thái vận chuyển có gắn tài xế kèm địa chỉ nhận hàng.
+     */
+    @Query("SELECT o FROM Order o LEFT JOIN FETCH o.shippingAddress LEFT JOIN FETCH o.assignedShipper " +
+           "WHERE o.assignedShipper IS NOT NULL AND o.status = :status")
+    List<Order> findByAssignedShipperIsNotNullAndStatusWithAddress(
+            @org.springframework.data.repository.query.Param("status") OrderStatus status
+    );
+
+    /**
+     * Lấy lịch sử đơn hàng của một Shipper cụ thể theo tập trạng thái (delivered, completed).
+     */
+    Page<Order> findByAssignedShipperIdAndStatusInOrderByUpdatedAtDesc(
+            Long shipperId,
+            List<OrderStatus> statuses,
+            Pageable pageable
+    );
+
+    /**
+     * Lấy lịch sử đơn hàng toàn bưu cục theo tập trạng thái vận chuyển.
+     */
+    Page<Order> findByStatusInOrderByUpdatedAtDesc(
+            List<OrderStatus> statuses,
+            Pageable pageable
+    );
+
+    /**
+     * Lấy danh sách đơn hàng theo tài xế được gán (assigned_shipper_id) và tập trạng thái kèm địa chỉ nhận hàng.
+     */
+    @Query("SELECT o FROM Order o LEFT JOIN FETCH o.shippingAddress " +
+           "WHERE o.assignedShipper IS NOT NULL AND o.assignedShipper.id = :shipperId AND o.status IN :statuses")
+    List<Order> findByAssignedShipperIdAndStatusInWithAddress(
+            @org.springframework.data.repository.query.Param("shipperId") Long shipperId,
+            @org.springframework.data.repository.query.Param("statuses") List<OrderStatus> statuses
+    );
+
+    /**
+     * Lấy toàn bộ đơn hàng đang ở tập trạng thái vận chuyển có gắn tài xế kèm địa chỉ nhận hàng.
+     */
+    @Query("SELECT o FROM Order o LEFT JOIN FETCH o.shippingAddress LEFT JOIN FETCH o.assignedShipper " +
+           "WHERE o.assignedShipper IS NOT NULL AND o.status IN :statuses")
+    List<Order> findByAssignedShipperIsNotNullAndStatusInWithAddress(
+            @org.springframework.data.repository.query.Param("statuses") List<OrderStatus> statuses
+    );
+
+    /**
+     * Khóa bi quan hàng loạt đơn hàng theo thứ tự ID tăng dần để tránh deadlock khi Shipper xuất bến nhiều đơn cùng lúc.
+     */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT o FROM Order o WHERE o.id IN :ids ORDER BY o.id ASC")
+    List<Order> findByIdInForUpdate(
+            @org.springframework.data.repository.query.Param("ids") List<Long> ids
+    );
+
+    /**
+     * Lấy danh sách đơn trả hàng (returned) chưa nhập lại kho và chưa có kết quả kiểm hàng hoàn.
+     */
+    List<Order> findByStatusAndStockReleasedFalseAndReturnInspectionResultIsNullOrderByUpdatedAtDesc(OrderStatus status);
 }

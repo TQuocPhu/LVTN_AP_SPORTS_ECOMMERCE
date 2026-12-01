@@ -42,6 +42,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import com.web.ap_sports.event.OrderStatusChangedEvent;
 import com.web.ap_sports.service.common.InventoryAlertService;
 import com.web.ap_sports.service.common.OrderRealtimePublisher;
+import com.web.ap_sports.util.ShippingRouteUtils;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -49,8 +50,13 @@ import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
@@ -271,15 +277,28 @@ public class AdminOrderServiceImpl implements AdminOrderService {
         // Phân công tài xế giao hàng khi chuyển sang trạng thái 'shipping'
         if (newStatus == OrderStatus.shipping) {
             if (request.getShipperId() != null) {
-                User assignedShipper = userRepository.findById(request.getShipperId())
-                        .orElseThrow(() -> new AppException("Không tìm thấy tài xế giao hàng ID #" + request.getShipperId(), HttpStatus.NOT_FOUND));
-                String shipperRole = assignedShipper.getRole() != null ? assignedShipper.getRole().getName() : "";
-                if (!"GHN_SHIPPER".equalsIgnoreCase(shipperRole)) {
-                    throw new AppException("Nhân viên được chọn không thuộc vai trò tài xế giao hàng (GHN_SHIPPER).", HttpStatus.BAD_REQUEST);
+                User assignedShipper = validateAndGetActiveShipper(request.getShipperId());
+
+                // Kiểm tra ràng buộc tuyến Tỉnh/Thành phố dựa trên các đơn đang ở trạng thái 'shipping' gắn với assigned_shipper_id
+                List<Order> activeShippingOrders = orderRepository.findByAssignedShipperIdAndStatusWithAddress(
+                        assignedShipper.getId(), OrderStatus.shipping
+                );
+                if (activeShippingOrders != null) {
+                    for (Order activeOrder : activeShippingOrders) {
+                        if (!activeOrder.getId().equals(order.getId())
+                                && !ShippingRouteUtils.isSameProvince(activeOrder.getShippingAddress(), order.getShippingAddress())) {
+                            throw new AppException(
+                                    "Tài xế [" + assignedShipper.getName() + "] hiện đang giao đơn #"
+                                            + activeOrder.getOrderCode() + " tại ["
+                                            + ShippingRouteUtils.resolveProvinceLabel(activeOrder.getShippingAddress())
+                                            + "], không thể nhận thêm đơn giao khác tuyến đến ["
+                                            + ShippingRouteUtils.resolveProvinceLabel(order.getShippingAddress()) + "] cùng lúc!",
+                                    HttpStatus.BAD_REQUEST
+                            );
+                        }
+                    }
                 }
-                if (assignedShipper.getStatus() != com.web.ap_sports.enums.UserStatus.active) {
-                    throw new AppException("Tài xế [" + assignedShipper.getName() + "] hiện không ở trạng thái hoạt động.", HttpStatus.BAD_REQUEST);
-                }
+
                 order.setAssignedShipper(assignedShipper);
             } else if ("GHN_STATION".equals(actorRole)) {
                 throw new AppException("Vui lòng chọn tài xế giao hàng (GHN_SHIPPER) trước khi xuất phát giao hàng!", HttpStatus.BAD_REQUEST);
@@ -503,6 +522,378 @@ public class AdminOrderServiceImpl implements AdminOrderService {
         orderRepository.save(order);
 
         log.info("Admin đã phát hành Hóa đơn điện tử E-Invoice cho đơn hàng #{}, email: {}", detail.getOrderCode(), targetEmail);
+    }
+
+    /**
+     * Xác thực tài khoản tài xế giao hàng hợp lệ (tồn tại, thuộc role GHN_SHIPPER và đang hoạt động).
+     */
+    private User validateAndGetActiveShipper(Long shipperId) {
+        User shipper = userRepository.findById(shipperId)
+                .orElseThrow(() -> new AppException("Không tìm thấy tài xế giao hàng ID #" + shipperId, HttpStatus.NOT_FOUND));
+        String shipperRole = shipper.getRole() != null ? shipper.getRole().getName() : "";
+        if (!"GHN_SHIPPER".equalsIgnoreCase(shipperRole)) {
+            throw new AppException("Nhân viên được chọn không thuộc vai trò tài xế giao hàng (GHN_SHIPPER).", HttpStatus.BAD_REQUEST);
+        }
+        if (shipper.getStatus() != com.web.ap_sports.enums.UserStatus.active) {
+            throw new AppException("Tài xế [" + shipper.getName() + "] hiện không ở trạng thái hoạt động.", HttpStatus.BAD_REQUEST);
+        }
+        return shipper;
+    }
+
+    @Override
+    @Transactional
+    public AdminOrderDetailResponse assignShipperToOrder(Long orderId, Long shipperId, String note, String actorEmail) {
+        User actor = getUserByEmail(actorEmail);
+        Order lockedOrder = orderRepository.findByIdForUpdate(orderId)
+                .orElseThrow(() -> new AppException("Không tìm thấy đơn hàng ID #" + orderId, HttpStatus.NOT_FOUND));
+
+        if (lockedOrder.getStatus() != OrderStatus.shipped) {
+            throw new AppException(
+                    "Chỉ được phân công tài xế khi đơn hàng đang ở trạng thái [Đã bàn giao Bưu cục - shipped].",
+                    HttpStatus.BAD_REQUEST
+            );
+        }
+
+        User shipper = validateAndGetActiveShipper(shipperId);
+        List<Order> shipperWorkload = orderRepository.findByAssignedShipperIdAndStatusInWithAddress(
+                shipper.getId(),
+                List.of(OrderStatus.shipped, OrderStatus.shipping)
+        );
+
+        if (shipperWorkload != null) {
+            // 1. Nếu tài xế đang chạy ngoài đường (có đơn 'shipping') -> khóa tuyệt đối, không nhận thêm đơn mới
+            for (Order activeOrder : shipperWorkload) {
+                if (activeOrder.getStatus() == OrderStatus.shipping) {
+                    throw new AppException(
+                            "Tài xế [" + shipper.getName() + "] hiện đang trên đường giao đơn #"
+                                    + activeOrder.getOrderCode() + " tại ["
+                                    + ShippingRouteUtils.resolveProvinceLabel(activeOrder.getShippingAddress())
+                                    + "]. Vui lòng đợi tài xế giao xong chuyến hiện tại!",
+                            HttpStatus.BAD_REQUEST
+                    );
+                }
+            }
+
+            // 2. Nếu tài xế đang giữ đơn chờ xuất bến ('shipped') -> chỉ cho gom thêm đơn cùng Tỉnh/Thành phố
+            for (Order queuedOrder : shipperWorkload) {
+                if (queuedOrder.getStatus() == OrderStatus.shipped
+                        && !queuedOrder.getId().equals(lockedOrder.getId())
+                        && !ShippingRouteUtils.isSameProvince(queuedOrder.getShippingAddress(), lockedOrder.getShippingAddress())) {
+                    throw new AppException(
+                            "Tài xế [" + shipper.getName() + "] đang giữ đơn chờ giao #"
+                                    + queuedOrder.getOrderCode() + " tại ["
+                                    + ShippingRouteUtils.resolveProvinceLabel(queuedOrder.getShippingAddress())
+                                    + "], chỉ có thể gom thêm đơn cùng Tỉnh/Thành phố!",
+                            HttpStatus.BAD_REQUEST
+                    );
+                }
+            }
+        }
+
+        // Gán shipper nhưng giữ nguyên trạng thái 'shipped' để Shipper chủ động bấm xuất bến 1 lượt trên Portal 3
+        lockedOrder.setAssignedShipper(shipper);
+        Order savedOrder = orderRepository.save(lockedOrder);
+        orderRealtimePublisher.publishOrderChanged(savedOrder);
+
+        String historyNote = (note != null && !note.isBlank())
+                ? note
+                : "Điều phối GHN đã bàn giao kiện hàng cho tài xế [" + shipper.getName()
+                + (shipper.getPhoneNumber() != null ? " - " + shipper.getPhoneNumber() : "")
+                + "] (Chờ tài xế xác nhận xuất bến đi giao)";
+
+        OrderStatusHistory history = OrderStatusHistory.builder()
+                .order(savedOrder)
+                .status(OrderStatus.shipped.getValue())
+                .note(historyNote)
+                .changedBy(actor)
+                .build();
+        orderStatusHistoryRepository.save(history);
+
+        log.info("Điều phối [{}] đã phân công đơn #{} (giữ status shipped) cho Shipper [{}]",
+                actorEmail, savedOrder.getOrderCode(), shipper.getEmail());
+        return mapToAdminOrderDetailResponse(savedOrder);
+    }
+
+    @Override
+    @Transactional
+    public List<AdminOrderDetailResponse> batchStartDeliveryByShipper(List<Long> orderIds, String note, String shipperEmail) {
+        if (orderIds == null || orderIds.isEmpty()) {
+            throw new AppException("Danh sách đơn hàng xuất bến không được để trống!", HttpStatus.BAD_REQUEST);
+        }
+
+        List<Long> sortedIds = orderIds.stream()
+                .filter(Objects::nonNull)
+                .distinct()
+                .sorted()
+                .collect(Collectors.toList());
+        if (sortedIds.isEmpty()) {
+            throw new AppException("Danh sách mã đơn hàng không hợp lệ!", HttpStatus.BAD_REQUEST);
+        }
+
+        User currentShipper = getUserByEmail(shipperEmail);
+        String shipperRole = currentShipper.getRole() != null ? currentShipper.getRole().getName() : "";
+        if (!"GHN_SHIPPER".equalsIgnoreCase(shipperRole)) {
+            throw new AppException("Chỉ tài xế giao hàng (GHN_SHIPPER) mới được xác nhận xuất bến đi giao!", HttpStatus.FORBIDDEN);
+        }
+
+        // Chặn Shipper xuất bến chuyến mới khi vẫn còn đơn 'shipping' đang đi giao chưa hoàn tất
+        List<Order> activeShippingOrders = orderRepository.findByAssignedShipperIdAndStatusInWithAddress(
+                currentShipper.getId(),
+                List.of(OrderStatus.shipping)
+        );
+        if (activeShippingOrders != null && !activeShippingOrders.isEmpty()) {
+            throw new AppException(
+                    "Bạn hiện đang có " + activeShippingOrders.size()
+                            + " đơn hàng đang trên đường giao. Vui lòng hoàn tất chuyến hiện tại trước khi xuất bến chuyến mới!",
+                    HttpStatus.BAD_REQUEST
+            );
+        }
+
+        List<Order> lockedOrders = orderRepository.findByIdInForUpdate(sortedIds);
+        if (lockedOrders == null || lockedOrders.size() != sortedIds.size()) {
+            throw new AppException("Một hoặc nhiều đơn hàng không tồn tại trong hệ thống.", HttpStatus.NOT_FOUND);
+        }
+
+        ShippingAddress batchAnchorAddress = lockedOrders.get(0).getShippingAddress();
+        for (Order order : lockedOrders) {
+            if (order.getStatus() != OrderStatus.shipped) {
+                throw new AppException(
+                        "Đơn hàng #" + order.getOrderCode() + " không ở trạng thái chờ xuất bến (shipped).",
+                        HttpStatus.BAD_REQUEST
+                );
+            }
+            if (order.getAssignedShipper() == null || !order.getAssignedShipper().getId().equals(currentShipper.getId())) {
+                throw new AppException(
+                        "Bạn không có quyền xuất bến đơn hàng #" + order.getOrderCode() + " vì đơn này không được phân công cho bạn!",
+                        HttpStatus.FORBIDDEN
+                );
+            }
+            if (!ShippingRouteUtils.isSameProvince(batchAnchorAddress, order.getShippingAddress())) {
+                throw new AppException(
+                        "Tất cả các đơn hàng xuất bến trong cùng một lượt phải nằm trong cùng Tỉnh/Thành phố!",
+                        HttpStatus.BAD_REQUEST
+                );
+            }
+        }
+
+        String provinceLabel = ShippingRouteUtils.resolveProvinceLabel(batchAnchorAddress);
+        String historyNote = (note != null && !note.isBlank())
+                ? note
+                : "Tài xế [" + currentShipper.getName() + "] đã nhận kiện hàng và bắt đầu đi giao chuyến tại ["
+                + provinceLabel + "] (" + lockedOrders.size() + " đơn)";
+
+        List<AdminOrderDetailResponse> responses = new ArrayList<>();
+        for (Order order : lockedOrders) {
+            String oldStatusStr = order.getStatus().getValue();
+            order.setStatus(OrderStatus.shipping);
+            Order savedOrder = orderRepository.save(order);
+            orderRealtimePublisher.publishOrderChanged(savedOrder);
+
+            OrderStatusHistory history = OrderStatusHistory.builder()
+                    .order(savedOrder)
+                    .status(OrderStatus.shipping.getValue())
+                    .note(historyNote)
+                    .changedBy(currentShipper)
+                    .build();
+            orderStatusHistoryRepository.save(history);
+
+            eventPublisher.publishEvent(OrderStatusChangedEvent.builder()
+                    .orderId(savedOrder.getId())
+                    .orderCode(savedOrder.getOrderCode())
+                    .oldStatus(oldStatusStr)
+                    .newStatus(OrderStatus.shipping.getValue())
+                    .customerId(savedOrder.getUser() != null ? savedOrder.getUser().getId() : null)
+                    .adminId(currentShipper.getId())
+                    .build());
+
+            responses.add(mapToAdminOrderDetailResponse(savedOrder));
+        }
+
+        log.info("Shipper [{}] đã xuất bến 1 lượt {} đơn tại [{}]", shipperEmail, responses.size(), provinceLabel);
+        return responses;
+    }
+
+    @Override
+    @Transactional
+    public AdminOrderDetailResponse returnOrderToStation(Long orderId, String reason, String actorEmail) {
+        if (reason == null || reason.isBlank()) {
+            throw new AppException("Vui lòng nhập lý do sự cố khi bàn giao đơn về trạm!", HttpStatus.BAD_REQUEST);
+        }
+
+        User actor = getUserByEmail(actorEmail);
+        String actorRole = actor.getRole() != null ? actor.getRole().getName() : "";
+        if (!"GHN_SHIPPER".equalsIgnoreCase(actorRole)
+                && !"GHN_STATION".equalsIgnoreCase(actorRole)
+                && !"ADMIN".equalsIgnoreCase(actorRole)) {
+            throw new AppException("Bạn không có quyền báo sự cố trả đơn về trạm!", HttpStatus.FORBIDDEN);
+        }
+
+        Order lockedOrder = orderRepository.findByIdForUpdate(orderId)
+                .orElseThrow(() -> new AppException("Không tìm thấy đơn hàng ID #" + orderId, HttpStatus.NOT_FOUND));
+
+        if (lockedOrder.getStatus() != OrderStatus.shipping) {
+            throw new AppException(
+                    "Chỉ đơn hàng đang trên đường giao (shipping) mới có thể báo sự cố trả về trạm!",
+                    HttpStatus.BAD_REQUEST
+            );
+        }
+
+        // Chống IDOR: Tài xế chỉ được báo sự cố trả về trạm cho đơn đang gắn với chính mình
+        if ("GHN_SHIPPER".equalsIgnoreCase(actorRole)) {
+            if (lockedOrder.getAssignedShipper() == null
+                    || !lockedOrder.getAssignedShipper().getId().equals(actor.getId())) {
+                throw new AppException(
+                        "Bạn không có quyền trả đơn hàng #" + lockedOrder.getOrderCode() + " về trạm vì đơn này không thuộc phụ trách của bạn!",
+                        HttpStatus.FORBIDDEN
+                );
+            }
+        }
+
+        String previousShipperName = lockedOrder.getAssignedShipper() != null
+                ? lockedOrder.getAssignedShipper().getName()
+                : null;
+        String oldStatusStr = lockedOrder.getStatus().getValue();
+
+        // Đưa đơn về trạng thái chờ tại trạm ('shipped') và gỡ tài xế cũ để giải phóng tuyến + cho phép Portal 2 gán lại người mới
+        lockedOrder.setStatus(OrderStatus.shipped);
+        lockedOrder.setAssignedShipper(null);
+        Order savedOrder = orderRepository.save(lockedOrder);
+        orderRealtimePublisher.publishOrderChanged(savedOrder);
+
+        String historyNote = "[Sự cố vận chuyển - Trả về trạm] "
+                + (previousShipperName != null ? "Tài xế " + previousShipperName + " bàn giao lại trạm để điều phối xe khác. " : "")
+                + "Lý do: " + reason.trim();
+
+        OrderStatusHistory history = OrderStatusHistory.builder()
+                .order(savedOrder)
+                .status(OrderStatus.shipped.getValue())
+                .note(historyNote)
+                .changedBy(actor)
+                .build();
+        orderStatusHistoryRepository.save(history);
+
+        eventPublisher.publishEvent(OrderStatusChangedEvent.builder()
+                .orderId(savedOrder.getId())
+                .orderCode(savedOrder.getOrderCode())
+                .oldStatus(oldStatusStr)
+                .newStatus(OrderStatus.shipped.getValue())
+                .customerId(savedOrder.getUser() != null ? savedOrder.getUser().getId() : null)
+                .adminId(actor.getId())
+                .build());
+
+        log.info("Đơn #{} đã được [{}] báo sự cố bàn giao về trạm (shipped). Lý do: {}",
+                savedOrder.getOrderCode(), actorEmail, reason.trim());
+        return mapToAdminOrderDetailResponse(savedOrder);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> getAvailableShippersForOrder(Long orderId) {
+        Order targetOrder = orderId != null ? orderRepository.findById(orderId).orElse(null) : null;
+        ShippingAddress targetAddress = targetOrder != null ? targetOrder.getShippingAddress() : null;
+        String targetProvince = ShippingRouteUtils.resolveProvinceLabel(targetAddress);
+
+        List<User> shippers = userRepository.findActiveUsersByRoles(List.of("GHN_SHIPPER"));
+        List<Order> allAssignedOrders = orderRepository.findByAssignedShipperIsNotNullAndStatusInWithAddress(
+                List.of(OrderStatus.shipped, OrderStatus.shipping)
+        );
+
+        Map<Long, List<Order>> ordersByShipper = allAssignedOrders == null
+                ? Collections.emptyMap()
+                : allAssignedOrders.stream()
+                        .filter(o -> o.getAssignedShipper() != null)
+                        .collect(Collectors.groupingBy(o -> o.getAssignedShipper().getId()));
+
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (User shipper : shippers) {
+            List<Order> shipperOrders = ordersByShipper.getOrDefault(shipper.getId(), Collections.emptyList());
+            List<Order> activeShippingOrders = new ArrayList<>();
+            List<Order> queuedShippedOrders = new ArrayList<>();
+            Set<String> activeCities = new LinkedHashSet<>();
+            Order conflictingQueuedOrder = null;
+
+            for (Order o : shipperOrders) {
+                if (o.getStatus() == OrderStatus.shipping) {
+                    activeShippingOrders.add(o);
+                    activeCities.add(ShippingRouteUtils.resolveProvinceLabel(o.getShippingAddress()));
+                } else if (o.getStatus() == OrderStatus.shipped) {
+                    if (targetOrder != null && o.getId().equals(targetOrder.getId())) {
+                        continue;
+                    }
+                    queuedShippedOrders.add(o);
+                    activeCities.add(ShippingRouteUtils.resolveProvinceLabel(o.getShippingAddress()));
+                    if (targetAddress != null
+                            && !ShippingRouteUtils.isSameProvince(o.getShippingAddress(), targetAddress)) {
+                        conflictingQueuedOrder = o;
+                    }
+                }
+            }
+
+            boolean isOnRoute = !activeShippingOrders.isEmpty();
+            boolean isAvailable;
+            String routeStatus;
+            String conflictReason = null;
+
+            if (isOnRoute) {
+                isAvailable = false;
+                routeStatus = "BUSY_ON_ROUTE";
+                conflictReason = "Đang trên đường giao " + activeShippingOrders.size() + " đơn tại "
+                        + String.join(", ", activeCities) + ". Chờ giao xong mới nhận thêm đơn mới.";
+            } else if (queuedShippedOrders.isEmpty()) {
+                isAvailable = true;
+                routeStatus = "FREE";
+            } else if (conflictingQueuedOrder == null) {
+                isAvailable = true;
+                routeStatus = "SAME_PROVINCE";
+            } else {
+                isAvailable = false;
+                routeStatus = "BUSY_OTHER_PROVINCE";
+                String queuedCity = ShippingRouteUtils.resolveProvinceLabel(conflictingQueuedOrder.getShippingAddress());
+                conflictReason = "Đang chờ gom " + queuedShippedOrders.size() + " đơn tại " + queuedCity
+                        + " (khác tuyến " + targetProvince + ")";
+            }
+
+            Map<String, Object> item = new HashMap<>();
+            item.put("id", shipper.getId());
+            item.put("name", shipper.getName());
+            item.put("phoneNumber", shipper.getPhoneNumber());
+            item.put("email", shipper.getEmail());
+            item.put("activeShippingCount", activeShippingOrders.size());
+            item.put("queuedShippedCount", queuedShippedOrders.size());
+            item.put("activeShippingCities", new ArrayList<>(activeCities));
+            item.put("available", isAvailable);
+            item.put("routeStatus", routeStatus);
+            item.put("conflictReason", conflictReason);
+            result.add(item);
+        }
+
+        // Ưu tiên xếp tài xế khả dụng & ít đơn chờ lên đầu danh sách chọn
+        result.sort((a, b) -> {
+            boolean availA = Boolean.TRUE.equals(a.get("available"));
+            boolean availB = Boolean.TRUE.equals(b.get("available"));
+            if (availA != availB) {
+                return availA ? -1 : 1;
+            }
+            int totalA = (int) a.get("activeShippingCount") + (int) a.get("queuedShippedCount");
+            int totalB = (int) b.get("activeShippingCount") + (int) b.get("queuedShippedCount");
+            return Integer.compare(totalA, totalB);
+        });
+        return result;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<AdminOrderDetailResponse> getLogisticsOrderHistory(
+            List<OrderStatus> statuses,
+            Long assignedShipperId,
+            int page,
+            int size
+    ) {
+        Pageable pageable = PageRequest.of(Math.max(0, page), Math.min(50, Math.max(1, size)));
+        Page<Order> orderPage = assignedShipperId != null
+                ? orderRepository.findByAssignedShipperIdAndStatusInOrderByUpdatedAtDesc(assignedShipperId, statuses, pageable)
+                : orderRepository.findByStatusInOrderByUpdatedAtDesc(statuses, pageable);
+        return orderPage.map(this::mapToAdminOrderDetailResponse);
     }
 
 
@@ -772,6 +1163,10 @@ public class AdminOrderServiceImpl implements AdminOrderService {
                 .packedAt(order.getPackedAt())
                 .einvoiceSent(Boolean.TRUE.equals(order.getEinvoiceSent()))
                 .einvoiceSentAt(order.getEinvoiceSentAt())
+                .stockReleased(order.isStockReleased())
+                .returnInspectionResult(order.getReturnInspectionResult())
+                .returnInspectedAt(order.getReturnInspectedAt())
+                .returnInspectedByName(order.getReturnInspectedBy() != null ? order.getReturnInspectedBy().getName() : null)
                 .items(itemResps)
                 .statusHistories(historyResps)
                 .createdAt(order.getCreatedAt())

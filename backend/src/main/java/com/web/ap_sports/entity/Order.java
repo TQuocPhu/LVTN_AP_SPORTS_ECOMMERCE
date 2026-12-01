@@ -122,6 +122,17 @@ public class Order {
     @Column(name = "einvoice_sent_at")
     private LocalDateTime einvoiceSentAt;
 
+    // Trạng thái kiểm tra hàng hoàn trả về kho ('RESTOCKED' | 'DAMAGED' | null)
+    @Column(name = "return_inspection_result", length = 30)
+    private String returnInspectionResult;
+
+    @Column(name = "return_inspected_at")
+    private LocalDateTime returnInspectedAt;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "return_inspected_by_user_id")
+    private User returnInspectedBy;
+
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 

@@ -13,8 +13,22 @@ import {
   UserCheck,
   Phone,
   X,
+  History,
+  AlertTriangle,
+  Route,
 } from "lucide-react";
 import { useDemoLogistics } from "@/hooks/useDemoLogistics";
+import { LogisticsOrderHistoryList } from "./LogisticsOrderHistoryList";
+import { LogisticsOrderHistoryDetailModal } from "./LogisticsOrderHistoryDetailModal";
+
+const CARRIER_HISTORY_STATUS_OPTIONS = [
+  { value: "ALL", label: "Tất Cả" },
+  { value: "shipped", label: "Chờ Điều Xe (shipped)" },
+  { value: "shipping", label: "Đang Vận Chuyển (shipping)" },
+  { value: "delivered", label: "Đã Giao (delivered)" },
+  { value: "completed", label: "Hoàn Thành (completed)" },
+  { value: "returned", label: "Trả Hàng / Hoàn Hàng (returned)" },
+];
 
 export function CarrierLogisticsPortalContentUI() {
   const {
@@ -30,6 +44,20 @@ export function CarrierLogisticsPortalContentUI() {
     handleOpenAssignModal,
     handleCloseAssignModal,
     handleConfirmAssignAndShip,
+    activeTab,
+    handleTabChange,
+    historyOrders,
+    loadingHistory,
+    historyError,
+    historyStatusFilter,
+    handleHistoryStatusFilterChange,
+    historyPage,
+    historyTotalPages,
+    setHistoryPage,
+    refetchHistory,
+    selectedHistoryOrder,
+    handleOpenHistoryDetailModal,
+    handleCloseHistoryDetailModal,
     formatCurrency,
     formatDate,
   } = useDemoLogistics("shipped");
@@ -62,7 +90,7 @@ export function CarrierLogisticsPortalContentUI() {
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={refetch}
+              onClick={activeTab === "history" ? refetchHistory : refetch}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold transition-all cursor-pointer"
             >
               <RefreshCw className="w-3.5 h-3.5" /> Làm Mới
@@ -80,22 +108,67 @@ export function CarrierLogisticsPortalContentUI() {
 
       {/* Main Content */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
-        {/* Portal Banner Notice */}
+        {/* Thanh chuyển tab điều phối hiện hành / lịch sử vận chuyển */}
+        <div className="flex flex-wrap items-center gap-2 bg-white p-1.5 rounded-2xl border border-slate-200 shadow-xs w-fit">
+          <button
+            type="button"
+            onClick={() => handleTabChange("active")}
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
+              activeTab === "active"
+                ? "bg-blue-600 text-white shadow-sm"
+                : "text-slate-600 hover:bg-slate-100"
+            }`}
+          >
+            <Truck className="w-4 h-4" />
+            <span>Kiện Hàng Chờ Xuất Bến ({orders.length})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => handleTabChange("history")}
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
+              activeTab === "history"
+                ? "bg-blue-600 text-white shadow-sm"
+                : "text-slate-600 hover:bg-slate-100"
+            }`}
+          >
+            <History className="w-4 h-4" />
+            <span>Lịch Sử Điều Phối &amp; Vận Chuyển</span>
+          </button>
+        </div>
+
+        {activeTab === "history" ? (
+          <LogisticsOrderHistoryList
+            orders={historyOrders}
+            loading={loadingHistory}
+            error={historyError}
+            statusFilter={historyStatusFilter}
+            onStatusFilterChange={handleHistoryStatusFilterChange}
+            statusOptions={CARRIER_HISTORY_STATUS_OPTIONS}
+            page={historyPage}
+            totalPages={historyTotalPages}
+            onPageChange={setHistoryPage}
+            onRefetch={refetchHistory}
+            onSelectOrder={handleOpenHistoryDetailModal}
+            formatCurrency={formatCurrency}
+            formatDate={formatDate}
+            variant="light"
+            accent="blue"
+          />
+        ) : (
+          <>
+            {/* Portal Banner Notice */}
         <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div className="space-y-1">
             <h3 className="font-black text-slate-900 text-sm flex items-center gap-2">
               <Truck className="w-4 h-4 text-blue-600" />
-              <span>Danh Sách Kiện Hàng Đã Bán Giao Cho GHN (`shipped`)</span>
+              <span>Danh Sách Kiện Hàng Đã Bàn Giao Cho GHN (`shipped`)</span>
             </h3>
             <p className="text-xs text-slate-500">
-              Nhân viên điều hành Trung tâm Vận chuyển bấm{" "}
-              <strong>&quot;Xe Tải Xuất Phát Giao Hàng&quot;</strong> để phân
-              công Shipper và bắt đầu quá trình di chuyển đường bộ (
-              <strong>SHIPPING</strong>).
+              Điều phối viên bấm <strong>&quot;Phân Công Tài Xế&quot;</strong> để gán Shipper (có thể gom nhiều đơn cùng Tỉnh/Thành phố cho 1 tài xế). Đơn giữ nguyên trạng thái <strong>`shipped`</strong> để Shipper tự bấm xuất bến 1 lượt trên Portal 3.
             </p>
           </div>
           <span className="px-3 py-1 rounded-full bg-blue-100 text-blue-700 font-extrabold text-xs shrink-0">
-            {orders.length} Kiện Hàng Đang Chờ Xuất Phát
+            {orders.length} Kiện Hàng Tại Trung Tâm
           </span>
         </div>
 
@@ -113,7 +186,7 @@ export function CarrierLogisticsPortalContentUI() {
             <div className="py-16 text-center space-y-3 text-slate-400">
               <Truck className="w-12 h-12 mx-auto text-slate-300" />
               <p className="font-bold text-sm">
-                Hiện không có kiện hàng nào đang chờ xuất phát xe tải
+                Hiện không có kiện hàng nào đang chờ điều phối
               </p>
               <p className="text-xs text-slate-500">
                 Hãy tiếp nhận đơn từ{" "}
@@ -126,9 +199,9 @@ export function CarrierLogisticsPortalContentUI() {
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-black uppercase text-slate-500">
-                    <th className="py-3 px-4">Mã Đơn & Vận Đơn</th>
+                    <th className="py-3 px-4">Mã Đơn &amp; Vận Đơn</th>
                     <th className="py-3 px-4">Địa Chỉ Nhận Hàng</th>
-                    <th className="py-3 px-4">Tọa Độ GPS Đích</th>
+                    <th className="py-3 px-4">Tài Xế Phụ Trách</th>
                     <th className="py-3 px-4 text-right">Giá Trị Kiện Hàng</th>
                     <th className="py-3 px-4 text-center">
                       Thao Tác Điều Hành Logistics
@@ -136,7 +209,11 @@ export function CarrierLogisticsPortalContentUI() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-xs">
-                  {orders.map((order) => (
+                  {orders.map((order) => {
+                    const assignedName = order.assignedShipper?.name || order.shipperName;
+                    const assignedPhone = order.assignedShipper?.phoneNumber || order.shipperPhone;
+
+                    return (
                     <tr key={order.id} className="hover:bg-slate-50">
                       <td className="py-4 px-4">
                         <span className="font-mono font-black text-slate-900 block">
@@ -155,17 +232,32 @@ export function CarrierLogisticsPortalContentUI() {
                           {order.shippingAddress?.address},{" "}
                           {order.shippingAddress?.city}
                         </p>
-                      </td>
-
-                      <td className="py-4 px-4">
-                        <div className="flex items-center gap-1 font-mono text-[11px] text-blue-700 font-bold">
-                          <MapPin className="w-3.5 h-3.5 text-blue-500" />
+                        <div className="flex items-center gap-1 font-mono text-[10px] text-blue-600 mt-1">
+                          <MapPin className="w-3 h-3" />
                           <span>
                             {order.gpsLatitude
                               ? `${order.gpsLatitude.toFixed(4)}, ${order.gpsLongitude?.toFixed(4)}`
                               : "Chưa có GPS"}
                           </span>
                         </div>
+                      </td>
+
+                      <td className="py-4 px-4">
+                        {assignedName ? (
+                          <div className="space-y-1">
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-extrabold text-[11px]">
+                              <UserCheck className="w-3.5 h-3.5" />
+                              <span>{assignedName}{assignedPhone ? ` (${assignedPhone})` : ""}</span>
+                            </span>
+                            <span className="block text-[10px] font-semibold text-slate-500">
+                              Chờ Shipper xác nhận xuất bến
+                            </span>
+                          </div>
+                        ) : (
+                          <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200 font-bold text-[11px]">
+                            Chưa phân công tài xế
+                          </span>
+                        )}
                       </td>
 
                       <td className="py-4 px-4 text-right font-black text-slate-900">
@@ -177,24 +269,42 @@ export function CarrierLogisticsPortalContentUI() {
                           type="button"
                           disabled={updatingId === order.id}
                           onClick={() => handleOpenAssignModal(order)}
-                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-xs shadow-md transition-all cursor-pointer disabled:opacity-50"
+                          className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-white font-extrabold text-xs shadow-md transition-all cursor-pointer disabled:opacity-50 ${
+                            assignedName
+                              ? "bg-indigo-600 hover:bg-indigo-700"
+                              : "bg-blue-600 hover:bg-blue-700"
+                          }`}
                         >
-                          <Navigation className="w-4 h-4" />
+                          <UserCheck className="w-4 h-4" />
                           <span>
                             {updatingId === order.id
-                              ? "Đang Điều Xe..."
-                              : "Chọn Tài Xế & Xuất Phát Giao Hàng"}
+                              ? "Đang Lưu..."
+                              : assignedName
+                              ? "Đổi Tài Xế"
+                              : "Phân Công Tài Xế"}
                           </span>
                         </button>
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
           )}
         </div>
+          </>
+        )}
       </main>
+
+      {/* Modal xem chi tiết đơn hàng trong lịch sử (không hiển thị map GPS) */}
+      <LogisticsOrderHistoryDetailModal
+        order={selectedHistoryOrder}
+        onClose={handleCloseHistoryDetailModal}
+        formatCurrency={formatCurrency}
+        formatDate={formatDate}
+        variant="light"
+      />
 
       {/* Modal Phân Công Tài Xế Giao Hàng (GHN_SHIPPER) */}
       {orderToAssign && (
@@ -241,13 +351,19 @@ export function CarrierLogisticsPortalContentUI() {
               </div>
 
               <div className="space-y-2">
-                <label className="block text-xs font-black uppercase tracking-wider text-slate-600">
-                  Chọn Tài Xế Phụ Trách (GHN_SHIPPER)
-                </label>
+                <div className="flex items-center justify-between gap-2">
+                  <label className="block text-xs font-black uppercase tracking-wider text-slate-600">
+                    Chọn Tài Xế Phụ Trách (GHN_SHIPPER)
+                  </label>
+                  <span className="text-[10px] text-slate-500 font-semibold flex items-center gap-1">
+                    <Route className="w-3 h-3 text-blue-600" />
+                    Chỉ ghép đơn cùng tỉnh/thành
+                  </span>
+                </div>
 
                 {loadingShippers ? (
                   <div className="py-8 text-center text-xs text-slate-500">
-                    Đang tải danh sách tài xế giao hàng...
+                    Đang kiểm tra tuyến giao và danh sách tài xế...
                   </div>
                 ) : shippers.length === 0 ? (
                   <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800 font-semibold">
@@ -255,46 +371,98 @@ export function CarrierLogisticsPortalContentUI() {
                     hệ thống.
                   </div>
                 ) : (
-                  <div className="max-h-60 overflow-y-auto space-y-2 pr-1">
-                    {shippers.map((shipper) => {
-                      const isSelected = selectedShipperId === shipper.id;
-                      return (
-                        <button
-                          key={shipper.id}
-                          type="button"
-                          onClick={() => setSelectedShipperId(shipper.id)}
-                          className={`w-full text-left p-3 rounded-xl border transition-all flex items-center justify-between gap-3 cursor-pointer ${
-                            isSelected
-                              ? "border-blue-600 bg-blue-50/80 ring-2 ring-blue-500/20"
-                              : "border-slate-200 hover:border-blue-300 bg-white"
-                          }`}
-                        >
-                          <div className="space-y-0.5">
-                            <p className="text-xs font-black text-slate-900">
-                              {shipper.name}
-                            </p>
-                            <div className="flex items-center gap-3 text-[11px] text-slate-500">
-                              <span className="inline-flex items-center gap-1">
-                                <Phone className="w-3 h-3 text-blue-600" />
-                                {shipper.phoneNumber || "Chưa có SĐT"}
-                              </span>
-                              {shipper.email && <span>{shipper.email}</span>}
-                            </div>
-                          </div>
-                          <span
-                            className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
-                              isSelected
-                                ? "border-blue-600 bg-blue-600 text-white"
-                                : "border-slate-300"
+                  <div className="space-y-2.5">
+                    {shippers.every((s) => s.available === false) && (
+                      <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-[11px] text-rose-700 font-bold flex items-start gap-2">
+                        <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                        <span>
+                          Tất cả tài xế hiện đang chạy tuyến ở tỉnh/thành khác nên chưa thể nhận đơn này. Vui lòng đợi tài xế hoàn tất giao hàng hoặc bổ sung tài xế khác.
+                        </span>
+                      </div>
+                    )}
+
+                    <div className="max-h-64 overflow-y-auto space-y-2 pr-1">
+                      {shippers.map((shipper) => {
+                        const isAvailable = shipper.available !== false;
+                        const isSelected = isAvailable && selectedShipperId === shipper.id;
+                        const routeStatus = shipper.routeStatus || "FREE";
+                        const activeCount = shipper.activeShippingCount ?? 0;
+                        const queuedCount = shipper.queuedShippedCount ?? 0;
+
+                        return (
+                          <button
+                            key={shipper.id}
+                            type="button"
+                            disabled={!isAvailable}
+                            onClick={() => isAvailable && setSelectedShipperId(shipper.id)}
+                            className={`w-full text-left p-3 rounded-xl border transition-all flex items-center justify-between gap-3 ${
+                              !isAvailable
+                                ? "border-slate-200 bg-slate-100/80 opacity-65 cursor-not-allowed"
+                                : isSelected
+                                ? "border-blue-600 bg-blue-50/80 ring-2 ring-blue-500/20 cursor-pointer"
+                                : "border-slate-200 hover:border-blue-300 bg-white cursor-pointer"
                             }`}
                           >
-                            {isSelected && (
-                              <CheckCircle2 className="w-3.5 h-3.5" />
-                            )}
-                          </span>
-                        </button>
-                      );
-                    })}
+                            <div className="space-y-1 flex-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <p className="text-xs font-black text-slate-900">
+                                  {shipper.name}
+                                </p>
+                                {routeStatus === "FREE" ? (
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                    Đang rảnh (0 đơn)
+                                  </span>
+                                ) : routeStatus === "SAME_PROVINCE" ? (
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-cyan-50 text-cyan-700 border border-cyan-200">
+                                    Cùng tuyến tỉnh • Chờ gom {queuedCount} đơn
+                                    {shipper.activeShippingCities?.length
+                                      ? ` (${shipper.activeShippingCities.join(", ")})`
+                                      : ""}
+                                  </span>
+                                ) : routeStatus === "BUSY_ON_ROUTE" ? (
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-50 text-amber-800 border border-amber-300">
+                                    Đang trên đường giao ({activeCount} đơn)
+                                  </span>
+                                ) : (
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-50 text-rose-700 border border-rose-200">
+                                    Đang gom tỉnh khác ({queuedCount} đơn)
+                                  </span>
+                                )}
+                              </div>
+
+                              <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
+                                <span className="inline-flex items-center gap-1">
+                                  <Phone className="w-3 h-3 text-blue-600" />
+                                  {shipper.phoneNumber || "Chưa có SĐT"}
+                                </span>
+                                {shipper.email && <span>{shipper.email}</span>}
+                              </div>
+
+                              {shipper.conflictReason && (
+                                <p className="text-[11px] font-semibold text-rose-600 flex items-start gap-1 pt-0.5">
+                                  <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                                  <span>{shipper.conflictReason}</span>
+                                </p>
+                              )}
+                            </div>
+
+                            <span
+                              className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                                !isAvailable
+                                  ? "border-slate-300 bg-slate-200"
+                                  : isSelected
+                                  ? "border-blue-600 bg-blue-600 text-white"
+                                  : "border-slate-300"
+                              }`}
+                            >
+                              {isSelected && (
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                              )}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 )}
               </div>
@@ -317,11 +485,11 @@ export function CarrierLogisticsPortalContentUI() {
                 }
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-xs shadow-md transition-all cursor-pointer disabled:opacity-50"
               >
-                <Navigation className="w-4 h-4" />
+                <UserCheck className="w-4 h-4" />
                 <span>
                   {updatingId === orderToAssign.id
-                    ? "Đang Xuất Bến..."
-                    : "Xác Nhận Giao Hàng & Xuất Bến"}
+                    ? "Đang Phân Công..."
+                    : "Xác Nhận Phân Công Tài Xế"}
                 </span>
               </button>
             </div>

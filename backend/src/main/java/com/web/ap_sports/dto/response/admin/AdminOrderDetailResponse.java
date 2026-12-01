@@ -64,6 +64,10 @@ public class AdminOrderDetailResponse {
     private LocalDateTime packedAt;
     private Boolean einvoiceSent;
     private LocalDateTime einvoiceSentAt;
+    private Boolean stockReleased;
+    private String returnInspectionResult;
+    private LocalDateTime returnInspectedAt;
+    private String returnInspectedByName;
     private List<OrderItemResponse> items;
     private List<OrderStatusHistoryResponse> statusHistories;
 

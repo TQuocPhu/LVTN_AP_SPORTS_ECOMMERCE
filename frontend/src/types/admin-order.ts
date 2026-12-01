@@ -88,6 +88,10 @@ export interface AdminOrderDetail {
   packedAt?: string;
   einvoiceSent?: boolean;
   einvoiceSentAt?: string | null;
+  stockReleased?: boolean;
+  returnInspectionResult?: 'RESTOCKED' | 'DAMAGED' | null;
+  returnInspectedAt?: string;
+  returnInspectedByName?: string;
   items: OrderItem[];
   statusHistories?: OrderStatusHistoryItem[];
 
@@ -106,6 +110,12 @@ export interface DemoShipperOption {
   name: string;
   phoneNumber?: string;
   email?: string;
+  activeShippingCount?: number;
+  queuedShippedCount?: number;
+  activeShippingCities?: string[];
+  available?: boolean;
+  routeStatus?: 'FREE' | 'SAME_PROVINCE' | 'BUSY_OTHER_PROVINCE' | 'BUSY_ON_ROUTE';
+  conflictReason?: string | null;
 }
 
 export interface CancelOrderPayload {

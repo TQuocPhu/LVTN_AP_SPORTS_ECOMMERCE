@@ -11,10 +11,22 @@ import {
   RefreshCw,
   MapPin,
   Truck,
+  History,
 } from 'lucide-react';
 import { useDemoLogistics } from '@/hooks/useDemoLogistics';
 import { STORE_LOCATION_CONSTANTS } from '@/constants/location-constants';
 import { LogisticsMapWrapper } from '@/components/common/map/LogisticsMapWrapper';
+import { LogisticsOrderHistoryList } from './LogisticsOrderHistoryList';
+import { LogisticsOrderHistoryDetailModal } from './LogisticsOrderHistoryDetailModal';
+
+const STATION_HISTORY_STATUS_OPTIONS = [
+  { value: 'ALL', label: 'Tất Cả' },
+  { value: 'shipped', label: 'Đã Qua Bưu Cục (shipped)' },
+  { value: 'shipping', label: 'Đang Giao (shipping)' },
+  { value: 'delivered', label: 'Đã Giao (delivered)' },
+  { value: 'completed', label: 'Hoàn Thành (completed)' },
+  { value: 'returned', label: 'Trả Hàng / Hoàn Hàng (returned)' },
+];
 
 export function GhnStationPortalContentUI() {
   const {
@@ -24,6 +36,20 @@ export function GhnStationPortalContentUI() {
     error,
     refetch,
     handleUpdateStatus,
+    activeTab,
+    handleTabChange,
+    historyOrders,
+    loadingHistory,
+    historyError,
+    historyStatusFilter,
+    handleHistoryStatusFilterChange,
+    historyPage,
+    historyTotalPages,
+    setHistoryPage,
+    refetchHistory,
+    selectedHistoryOrder,
+    handleOpenHistoryDetailModal,
+    handleCloseHistoryDetailModal,
     formatCurrency,
     formatDate,
   } = useDemoLogistics('processing');
@@ -55,7 +81,7 @@ export function GhnStationPortalContentUI() {
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={refetch}
+              onClick={activeTab === 'history' ? refetchHistory : refetch}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold transition-all cursor-pointer"
             >
               <RefreshCw className="w-3.5 h-3.5" /> Làm Mới
@@ -73,7 +99,55 @@ export function GhnStationPortalContentUI() {
 
       {/* Main Content */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
-        {/* Portal Banner Notice */}
+        {/* Thanh chuyển tab: Đơn chờ tiếp nhận / Lịch sử đã bàn giao */}
+        <div className="flex flex-wrap items-center gap-2 bg-white p-1.5 rounded-2xl border border-slate-200 shadow-xs w-fit">
+          <button
+            type="button"
+            onClick={() => handleTabChange('active')}
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
+              activeTab === 'active'
+                ? 'bg-orange-600 text-white shadow-sm'
+                : 'text-slate-600 hover:bg-slate-100'
+            }`}
+          >
+            <PackageCheck className="w-4 h-4" />
+            <span>Đơn Chờ Tiếp Nhận ({orders.length})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => handleTabChange('history')}
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
+              activeTab === 'history'
+                ? 'bg-orange-600 text-white shadow-sm'
+                : 'text-slate-600 hover:bg-slate-100'
+            }`}
+          >
+            <History className="w-4 h-4" />
+            <span>Lịch Sử Bưu Cục Đã Xử Lý</span>
+          </button>
+        </div>
+
+        {activeTab === 'history' ? (
+          <LogisticsOrderHistoryList
+            orders={historyOrders}
+            loading={loadingHistory}
+            error={historyError}
+            statusFilter={historyStatusFilter}
+            onStatusFilterChange={handleHistoryStatusFilterChange}
+            statusOptions={STATION_HISTORY_STATUS_OPTIONS}
+            page={historyPage}
+            totalPages={historyTotalPages}
+            onPageChange={setHistoryPage}
+            onRefetch={refetchHistory}
+            onSelectOrder={handleOpenHistoryDetailModal}
+            formatCurrency={formatCurrency}
+            formatDate={formatDate}
+            variant="light"
+            accent="orange"
+          />
+        ) : (
+          <>
+            {/* Portal Banner Notice */}
         <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div className="space-y-1">
             <h3 className="font-black text-slate-900 text-sm flex items-center gap-2">
@@ -229,7 +303,18 @@ export function GhnStationPortalContentUI() {
             })}
           </div>
         )}
+          </>
+        )}
       </main>
+
+      {/* Modal xem chi tiết đơn hàng trong lịch sử (không hiển thị map GPS) */}
+      <LogisticsOrderHistoryDetailModal
+        order={selectedHistoryOrder}
+        onClose={handleCloseHistoryDetailModal}
+        formatCurrency={formatCurrency}
+        formatDate={formatDate}
+        variant="light"
+      />
     </div>
   );
 }

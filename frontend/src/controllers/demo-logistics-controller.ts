@@ -21,6 +21,27 @@ export const demoLogisticsController = {
   },
 
   /**
+   * Truy vấn lịch sử đơn hàng đã xử lý / đã giao cho các Demo Portals
+   */
+  async getDemoOrderHistory(
+    status?: string,
+    page = 0,
+    size = 10
+  ): Promise<ApiResponse<PageResponse<AdminOrderDetail>>> {
+    const params = new URLSearchParams({
+      page: String(page),
+      size: String(size),
+    });
+    if (status && status !== 'ALL') {
+      params.append('status', status);
+    }
+    return apiClient.get<ApiResponse<PageResponse<AdminOrderDetail>>>(
+      `/demo/logistics/orders/history?${params.toString()}`,
+      { suppressErrorToast: true }
+    );
+  },
+
+  /**
    * Cập nhật trạng thái đơn hàng từ các Demo Portals
    */
   async updateOrderStatus(id: number, payload: UpdateOrderStatusPayload): Promise<ApiResponse<AdminOrderDetail>> {
@@ -30,10 +51,54 @@ export const demoLogisticsController = {
   },
 
   /**
-   * Lấy danh sách tài xế giao hàng (GHN_SHIPPER) đang hoạt động để phân công ở Portal 2
+   * Phân công tài xế (GHN_SHIPPER) cho đơn 'shipped' ở Portal 2 (giữ nguyên trạng thái chờ Shipper xuất bến)
    */
-  async getAvailableShippers(): Promise<ApiResponse<DemoShipperOption[]>> {
-    return apiClient.get<ApiResponse<DemoShipperOption[]>>('/demo/logistics/shippers', {
+  async assignShipper(
+    orderId: number,
+    shipperId: number,
+    note?: string
+  ): Promise<ApiResponse<AdminOrderDetail>> {
+    return apiClient.put<ApiResponse<AdminOrderDetail>>(
+      `/demo/logistics/orders/${orderId}/assign-shipper`,
+      { shipperId, note },
+      { showSuccessToast: true }
+    );
+  },
+
+  /**
+   * Tài xế (Portal 3) xác nhận xuất bến đi giao đồng loạt các đơn 'shipped' cùng Tỉnh/Thành phố
+   */
+  async batchStartDelivery(
+    orderIds: number[],
+    note?: string
+  ): Promise<ApiResponse<AdminOrderDetail[]>> {
+    return apiClient.put<ApiResponse<AdminOrderDetail[]>>(
+      '/demo/logistics/orders/batch-start-delivery',
+      { orderIds, note },
+      { showSuccessToast: true }
+    );
+  },
+
+  /**
+   * Tài xế (Portal 3) báo sự cố dọc đường và bàn giao đơn 'shipping' quay về trạm ('shipped')
+   */
+  async returnToStation(
+    orderId: number,
+    reason: string
+  ): Promise<ApiResponse<AdminOrderDetail>> {
+    return apiClient.put<ApiResponse<AdminOrderDetail>>(
+      `/demo/logistics/orders/${orderId}/return-to-station`,
+      { reason },
+      { showSuccessToast: true }
+    );
+  },
+
+  /**
+   * Lấy danh sách tài xế giao hàng (GHN_SHIPPER) và trạng thái tuyến tỉnh theo đơn cần giao ở Portal 2
+   */
+  async getAvailableShippers(orderId?: number): Promise<ApiResponse<DemoShipperOption[]>> {
+    const query = orderId ? `?orderId=${orderId}` : '';
+    return apiClient.get<ApiResponse<DemoShipperOption[]>>(`/demo/logistics/shippers${query}`, {
       suppressErrorToast: true,
     });
   },

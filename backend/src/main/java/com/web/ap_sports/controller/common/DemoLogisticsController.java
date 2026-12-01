@@ -1,11 +1,15 @@
 package com.web.ap_sports.controller.common;
 
 import com.web.ap_sports.dto.request.admin.AdminOrderFilterRequest;
+import com.web.ap_sports.dto.request.admin.AssignShipperRequest;
+import com.web.ap_sports.dto.request.admin.BatchStartDeliveryRequest;
+import com.web.ap_sports.dto.request.admin.ReturnOrderToStationRequest;
 import com.web.ap_sports.dto.request.admin.UpdateOrderStatusRequest;
 import com.web.ap_sports.dto.response.ApiResponse;
 import com.web.ap_sports.dto.response.admin.AdminOrderDetailResponse;
 import com.web.ap_sports.dto.response.admin.OrderStatusHistoryResponse;
 import com.web.ap_sports.entity.User;
+import com.web.ap_sports.enums.OrderStatus;
 import com.web.ap_sports.exception.AppException;
 import com.web.ap_sports.repository.UserRepository;
 import com.web.ap_sports.service.admin.AdminOrderService;
@@ -56,23 +60,73 @@ public class DemoLogisticsController {
     private final UserRepository userRepository;
 
     /**
-     * Lấy danh sách tài xế giao hàng (GHN_SHIPPER) đang hoạt động để điều phối ở Portal 2
+     * Lấy danh sách tài xế giao hàng (GHN_SHIPPER) kèm trạng thái rảnh / cùng tuyến / bận khác tuyến theo orderId
      */
     @GetMapping("/shippers")
     @PreAuthorize("hasRole('GHN_STATION')")
-    public ResponseEntity<ApiResponse<List<Map<String, Object>>>> getAvailableShippers() {
-        List<Map<String, Object>> shippers = userRepository.findActiveUsersByRoles(List.of("GHN_SHIPPER"))
-                .stream()
-                .map(u -> {
-                    Map<String, Object> item = new HashMap<>();
-                    item.put("id", u.getId());
-                    item.put("name", u.getName());
-                    item.put("phoneNumber", u.getPhoneNumber());
-                    item.put("email", u.getEmail());
-                    return item;
-                })
-                .toList();
+    public ResponseEntity<ApiResponse<List<Map<String, Object>>>> getAvailableShippers(
+            @RequestParam(required = false) Long orderId) {
+        List<Map<String, Object>> shippers = adminOrderService.getAvailableShippersForOrder(orderId);
         return ResponseEntity.ok(ApiResponse.success("Lấy danh sách tài xế giao hàng thành công!", shippers));
+    }
+
+    /**
+     * Lấy lịch sử đơn hàng đã tiếp nhận / điều phối / đã nhận giao cho Bưu cục (GHN_STATION) và Shipper (GHN_SHIPPER)
+     */
+    @GetMapping("/orders/history")
+    @PreAuthorize("hasAnyRole('GHN_STATION', 'GHN_SHIPPER')")
+    public ResponseEntity<ApiResponse<Page<AdminOrderDetailResponse>>> getDemoOrderHistory(
+            @RequestParam(required = false, defaultValue = "ALL") String status,
+            @RequestParam(required = false, defaultValue = "0") int page,
+            @RequestParam(required = false, defaultValue = "12") int size) {
+
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        boolean isStation = authentication.getAuthorities().stream()
+                .anyMatch(a -> a.getAuthority().equals("ROLE_GHN_STATION"));
+        boolean isShipper = authentication.getAuthorities().stream()
+                .anyMatch(a -> a.getAuthority().equals("ROLE_GHN_SHIPPER"));
+
+        String normalizedStatus = status == null ? "ALL" : status.trim().toLowerCase();
+        List<OrderStatus> targetStatuses;
+        Long shipperFilterId = null;
+
+        if (isShipper && !isStation) {
+            User currentShipper = userRepository.findByEmail(authentication.getName())
+                    .orElseThrow(() -> new AppException("Không tìm thấy thông tin tài xế đang đăng nhập.", HttpStatus.UNAUTHORIZED));
+            shipperFilterId = currentShipper.getId();
+
+            if ("delivered".equals(normalizedStatus)) {
+                targetStatuses = List.of(OrderStatus.delivered);
+            } else if ("completed".equals(normalizedStatus)) {
+                targetStatuses = List.of(OrderStatus.completed);
+            } else if ("returned".equals(normalizedStatus)) {
+                targetStatuses = List.of(OrderStatus.returned);
+            } else {
+                targetStatuses = List.of(OrderStatus.delivered, OrderStatus.completed, OrderStatus.returned);
+            }
+        } else {
+            // GHN_STATION xem lịch sử đơn đã tiếp nhận/bàn giao/giao thành công/trả hàng
+            switch (normalizedStatus) {
+                case "shipped" -> targetStatuses = List.of(OrderStatus.shipped);
+                case "shipping" -> targetStatuses = List.of(OrderStatus.shipping);
+                case "delivered" -> targetStatuses = List.of(OrderStatus.delivered);
+                case "completed" -> targetStatuses = List.of(OrderStatus.completed);
+                case "returned" -> targetStatuses = List.of(OrderStatus.returned);
+                default -> targetStatuses = List.of(
+                        OrderStatus.shipped,
+                        OrderStatus.shipping,
+                        OrderStatus.delivered,
+                        OrderStatus.completed,
+                        OrderStatus.returned
+                );
+            }
+        }
+
+        Page<AdminOrderDetailResponse> historyPage = adminOrderService
+                .getLogisticsOrderHistory(targetStatuses, shipperFilterId, page, Math.min(MAX_PAGE_SIZE, size))
+                .map(this::maskSensitiveData);
+
+        return ResponseEntity.ok(ApiResponse.success("Lấy lịch sử đơn hàng logistics thành công!", historyPage));
     }
 
     /**
@@ -97,8 +151,11 @@ public class DemoLogisticsController {
         boolean isShipper = authentication.getAuthorities().stream()
                 .anyMatch(a -> a.getAuthority().equals("ROLE_GHN_SHIPPER"));
 
-        if (("processing".equals(normalizedStatus) || "shipped".equals(normalizedStatus)) && !isStation) {
+        if ("processing".equals(normalizedStatus) && !isStation) {
             throw new AppException("Chỉ quản lý bưu cục (GHN_STATION) mới được xem danh sách đơn hàng ở trạng thái " + normalizedStatus, HttpStatus.FORBIDDEN);
+        }
+        if ("shipped".equals(normalizedStatus) && !isStation && !isShipper) {
+            throw new AppException("Bạn không có quyền xem danh sách đơn hàng ở trạng thái " + normalizedStatus, HttpStatus.FORBIDDEN);
         }
         if ("shipping".equals(normalizedStatus) && !isShipper) {
             throw new AppException("Chỉ tài xế giao hàng (GHN_SHIPPER) mới được xem danh sách đơn hàng đang đi giao (shipping)", HttpStatus.FORBIDDEN);
@@ -112,8 +169,8 @@ public class DemoLogisticsController {
         filterRequest.setSortBy("createdAt");
         filterRequest.setSortDir("DESC");
 
-        // Portal 3 (GHN_SHIPPER): Chỉ hiển thị các đơn hàng được phân công cho chính tài xế đang đăng nhập
-        if ("shipping".equals(normalizedStatus) && isShipper) {
+        // Portal 3 (GHN_SHIPPER): Chỉ hiển thị các đơn hàng được phân công cho chính tài xế đang đăng nhập (kể cả shipped chờ xuất bến & shipping đang giao)
+        if (("shipping".equals(normalizedStatus) || "shipped".equals(normalizedStatus)) && isShipper && !isStation) {
             User currentShipper = userRepository.findByEmail(authentication.getName())
                     .orElseThrow(() -> new AppException("Không tìm thấy thông tin tài xế đang đăng nhập.", HttpStatus.UNAUTHORIZED));
             filterRequest.setAssignedShipperId(currentShipper.getId());
@@ -121,6 +178,63 @@ public class DemoLogisticsController {
 
         Page<AdminOrderDetailResponse> response = adminOrderService.getAdminOrders(filterRequest).map(this::maskSensitiveData);
         return ResponseEntity.ok(ApiResponse.success("Lấy danh sách đơn hàng mô phỏng logistics thành công!", response));
+    }
+
+    /**
+     * Điều phối Bưu cục (Portal 2) chỉ phân công tài xế (GHN_SHIPPER) cho đơn 'shipped' (chưa xuất bến đi giao)
+     */
+    @PutMapping("/orders/{id}/assign-shipper")
+    @PreAuthorize("hasRole('GHN_STATION')")
+    public ResponseEntity<ApiResponse<AdminOrderDetailResponse>> assignShipperToDemoOrder(
+            @PathVariable Long id,
+            @Valid @RequestBody AssignShipperRequest request,
+            Authentication authentication) {
+        String actorEmail = authentication.getName();
+        AdminOrderDetailResponse response = adminOrderService.assignShipperToOrder(
+                id,
+                request.getShipperId(),
+                request.getNote(),
+                actorEmail
+        );
+        return ResponseEntity.ok(ApiResponse.success("Đã phân công tài xế cho đơn hàng (chờ Shipper xuất bến)!", maskSensitiveData(response)));
+    }
+
+    /**
+     * Tài xế giao hàng (Portal 3) xác nhận xuất bến đi giao đồng loạt các đơn 'shipped' cùng Tỉnh/Thành phố
+     */
+    @PutMapping("/orders/batch-start-delivery")
+    @PreAuthorize("hasRole('GHN_SHIPPER')")
+    public ResponseEntity<ApiResponse<List<AdminOrderDetailResponse>>> batchStartDelivery(
+            @Valid @RequestBody BatchStartDeliveryRequest request,
+            Authentication authentication) {
+        String shipperEmail = authentication.getName();
+        List<AdminOrderDetailResponse> responses = adminOrderService.batchStartDeliveryByShipper(
+                        request.getOrderIds(),
+                        request.getNote(),
+                        shipperEmail
+                )
+                .stream()
+                .map(this::maskSensitiveData)
+                .toList();
+        return ResponseEntity.ok(ApiResponse.success("Đã xuất bến bắt đầu giao " + responses.size() + " đơn hàng cùng tuyến!", responses));
+    }
+
+    /**
+     * Bàn giao sự cố dọc đường / trả đơn đang 'shipping' về trạm ('shipped') để điều phối lại phương tiện / tài xế khác
+     */
+    @PutMapping("/orders/{id}/return-to-station")
+    @PreAuthorize("hasAnyRole('GHN_SHIPPER', 'GHN_STATION')")
+    public ResponseEntity<ApiResponse<AdminOrderDetailResponse>> returnOrderToStation(
+            @PathVariable Long id,
+            @Valid @RequestBody ReturnOrderToStationRequest request,
+            Authentication authentication) {
+        String actorEmail = authentication.getName();
+        AdminOrderDetailResponse response = adminOrderService.returnOrderToStation(
+                id,
+                request.getReason(),
+                actorEmail
+        );
+        return ResponseEntity.ok(ApiResponse.success("Đã báo sự cố và bàn giao đơn hàng về trạm điều phối!", maskSensitiveData(response)));
     }
 
     /**
