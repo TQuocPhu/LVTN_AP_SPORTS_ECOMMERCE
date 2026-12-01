@@ -429,7 +429,7 @@ export function LogisticsMap({
   const openGoogleMapsDirections = `https://www.google.com/maps/dir/?api=1&origin=${originLat},${originLng}&destination=${validDestLat},${validDestLng}&travelmode=driving`;
 
   return (
-    <div className="relative rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 shadow-sm bg-slate-100 dark:bg-slate-900 transition-colors">
+    <div className="relative isolate z-0 rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 shadow-sm bg-slate-100 dark:bg-slate-900 transition-colors">
       {/* Map Style Switcher & Google Directions Link (Top Right) */}
       <div className="absolute top-3 right-3 z-[400] flex items-center gap-1.5 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md p-1 rounded-xl border border-slate-200 dark:border-slate-800 shadow-md">
         <button

@@ -2,6 +2,7 @@ package com.web.ap_sports.service.common.geocoding.impl;
 
 import com.web.ap_sports.service.common.geocoding.GeoCoordinate;
 import com.web.ap_sports.service.common.geocoding.GeocodingProvider;
+import com.web.ap_sports.service.common.geocoding.VietnameseGeocodingQueryBuilder;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -27,7 +28,7 @@ public class EsriArcGisGeocodingProvider implements GeocodingProvider {
     public Optional<GeoCoordinate> geocode(String address) {
         if (address == null || address.isBlank()) return Optional.empty();
 
-        List<String> searchQueries = buildSearchQueries(address);
+        List<String> searchQueries = VietnameseGeocodingQueryBuilder.buildSearchQueries(address);
 
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(4000);
@@ -77,20 +78,5 @@ public class EsriArcGisGeocodingProvider implements GeocodingProvider {
     @Override
     public boolean isEnabled() {
         return true;
-    }
-
-    private List<String> buildSearchQueries(String address) {
-        List<String> queries = new ArrayList<>();
-        queries.add(address.trim());
-        String cleaned = address
-                .replaceAll("(?i)^Bưu cục GHN[\\s\\-–]+", "")
-                .replaceAll("(?i)^GHN[\\s\\-–]+", "")
-                .replaceAll("(?i)\\b(Thành Phố|Thành phố|TP\\.|Quận|Huyện|Thị xã|Phường|Xã|Thị trấn)\\b", "")
-                .replaceAll("\\s+", " ")
-                .trim();
-        if (!cleaned.equalsIgnoreCase(address.trim()) && !cleaned.isBlank()) {
-            queries.add(cleaned);
-        }
-        return queries;
     }
 }
