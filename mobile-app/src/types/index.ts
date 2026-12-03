@@ -196,6 +196,23 @@ export interface ShippingAddress {
   isDefault: boolean;
 }
 
+export interface ResolveAddressGpsRequest {
+  address: string;
+  provinceName: string;
+  districtName: string;
+  wardName: string;
+}
+
+export interface ResolveAddressGpsResponse {
+  latitude?: number | null;
+  longitude?: number | null;
+  provider?: string | null;
+  matched: boolean;
+  provinceMatched: boolean;
+  detectedProvince?: string | null;
+  message?: string | null;
+}
+
 export interface GhnProvince {
   ProvinceID: number;
   ProvinceName: string;

@@ -235,54 +235,58 @@ export const useProfileManagement = () => {
     );
   }, []);
 
-  const handleCreateAddress = useCallback(async () => {
-    if (!newFullName.trim() || !newPhone.trim() || !newAddressText.trim()) {
-      appAlert('Thiếu thông tin', 'Vui lòng nhập đầy đủ họ tên, số điện thoại và địa chỉ chi tiết.');
-      return;
-    }
-    const provinceObj = provinces.find((p) => p.ProvinceID === selectedProvinceId);
-    const districtObj = districts.find((d) => d.DistrictID === selectedDistrictId);
-    const wardObj = wards.find((w) => w.WardCode === selectedWardCode);
-    if (!provinceObj || !districtObj || !wardObj) {
-      appAlert('Thiếu địa giới GHN', 'Vui lòng chọn đầy đủ Tỉnh/Thành phố, Quận/Huyện và Phường/Xã.');
-      return;
-    }
+  const handleCreateAddress = useCallback(
+    async (resolvedCoords?: { latitude?: number; longitude?: number }) => {
+      if (!newFullName.trim() || !newPhone.trim() || !newAddressText.trim()) {
+        appAlert('Thiếu thông tin', 'Vui lòng nhập đầy đủ họ tên, số điện thoại và địa chỉ chi tiết.');
+        return;
+      }
+      const provinceObj = provinces.find((p) => p.ProvinceID === selectedProvinceId);
+      const districtObj = districts.find((d) => d.DistrictID === selectedDistrictId);
+      const wardObj = wards.find((w) => w.WardCode === selectedWardCode);
+      if (!provinceObj || !districtObj || !wardObj) {
+        appAlert('Thiếu địa giới GHN', 'Vui lòng chọn đầy đủ Tỉnh/Thành phố, Quận/Huyện và Phường/Xã.');
+        return;
+      }
 
-    try {
-      setIsAddingAddress(true);
-      const res = await addressController.createAddress({
-        fullName: newFullName.trim(),
-        phone: newPhone.trim(),
-        address: newAddressText.trim(),
-        city: `${wardObj.WardName}, ${districtObj.DistrictName}, ${provinceObj.ProvinceName}`,
-        provinceId: provinceObj.ProvinceID,
-        districtId: districtObj.DistrictID,
-        wardCode: wardObj.WardCode,
-        isDefault: addresses.length === 0,
-      });
-      setAddresses((prev) => [res.data, ...prev]);
-      setIsAddressModalVisible(false);
-      setNewFullName('');
-      setNewPhone('');
-      setNewAddressText('');
-      setSelectedProvinceId(null);
-      setSelectedDistrictId(null);
-      setSelectedWardCode(null);
-      appAlert('Thành công', 'Đã thêm địa chỉ giao hàng mới.');
-    } catch (err: any) {
-      appAlert('Lỗi', err?.response?.data?.message || 'Không thể thêm địa chỉ.');
-    } finally {
-      setIsAddingAddress(false);
-    }
-  }, [
-    newFullName,
-    newPhone,
-    newAddressText,
-    provinces,
-    districts,
-    wards,
-    selectedProvinceId,
-    selectedDistrictId,
+      try {
+        setIsAddingAddress(true);
+        const res = await addressController.createAddress({
+          fullName: newFullName.trim(),
+          phone: newPhone.trim(),
+          address: newAddressText.trim(),
+          city: `${wardObj.WardName}, ${districtObj.DistrictName}, ${provinceObj.ProvinceName}`,
+          provinceId: provinceObj.ProvinceID,
+          districtId: districtObj.DistrictID,
+          wardCode: wardObj.WardCode,
+          latitude: resolvedCoords?.latitude,
+          longitude: resolvedCoords?.longitude,
+          isDefault: addresses.length === 0,
+        });
+        setAddresses((prev) => [res.data, ...prev]);
+        setIsAddressModalVisible(false);
+        setNewFullName('');
+        setNewPhone('');
+        setNewAddressText('');
+        setSelectedProvinceId(null);
+        setSelectedDistrictId(null);
+        setSelectedWardCode(null);
+        appAlert('Thành công', 'Đã thêm địa chỉ giao hàng mới.');
+      } catch (err: any) {
+        appAlert('Lỗi', err?.response?.data?.message || 'Không thể thêm địa chỉ.');
+      } finally {
+        setIsAddingAddress(false);
+      }
+    },
+    [
+      newFullName,
+      newPhone,
+      newAddressText,
+      provinces,
+      districts,
+      wards,
+      selectedProvinceId,
+      selectedDistrictId,
     selectedWardCode,
     addresses.length,
   ]);

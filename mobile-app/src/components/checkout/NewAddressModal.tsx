@@ -42,10 +42,8 @@ interface NewAddressModalProps {
   onSelectDistrict: (districtId: number) => void;
   onSelectWard: (wardCode: string) => void;
   isAdding: boolean;
-  onSubmit: () => void;
+  onSubmit: (coords?: { latitude?: number; longitude?: number }) => void;
 }
-
-type ActivePicker = 'province' | 'district' | 'ward' | null;
 
 export const NewAddressModal: React.FC<NewAddressModalProps> = ({
   visible,
@@ -93,8 +91,17 @@ export const NewAddressModal: React.FC<NewAddressModalProps> = ({
     openPicker,
     closePicker,
     handleClose,
+    previewLat,
+    previewLon,
+    gpsStatus,
+    gpsMessage,
+    isGeocoding,
+    handlePreviewGPS,
+    handlePressSave,
   } = useNewAddressModal({
+    visible,
     addresses,
+    addressText,
     provinces,
     districts,
     wards,
@@ -102,6 +109,7 @@ export const NewAddressModal: React.FC<NewAddressModalProps> = ({
     selectedDistrictId,
     selectedWardCode,
     onClose,
+    onSubmit,
   });
 
   const modalBottomPad = Math.max(
@@ -347,7 +355,7 @@ export const NewAddressModal: React.FC<NewAddressModalProps> = ({
               )}
 
               <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>
-                Địa chỉ chi tiết (Số nhà, tên đường):
+                Địa chỉ chi tiết (Số nhà, hẻm, tên đường):
               </Text>
               <TextInput
                 style={[
@@ -355,7 +363,7 @@ export const NewAddressModal: React.FC<NewAddressModalProps> = ({
                   styles.multilineInput,
                   { backgroundColor: colors.surface2, borderColor: colors.border, color: colors.text },
                 ]}
-                placeholder="123 Đường 3/2"
+                placeholder="Ví dụ: 561B, hẻm 305, đường Phan Đình Phùng"
                 placeholderTextColor={colors.textFaint}
                 multiline
                 numberOfLines={3}
@@ -365,10 +373,78 @@ export const NewAddressModal: React.FC<NewAddressModalProps> = ({
                 onFocus={scrollToEndOnFocus}
               />
 
+              {/* Khối định vị GPS Vietmap & Kiểm tra khớp Tỉnh GHN */}
+              <View
+                style={[
+                  styles.gpsBox,
+                  { backgroundColor: colors.surface2, borderColor: colors.border },
+                ]}
+              >
+                <View style={styles.gpsHeaderRow}>
+                  <View style={styles.gpsInfoCol}>
+                    <View style={styles.gpsTitleRow}>
+                      <Ionicons name="navigate-outline" size={15} color={colors.primary} />
+                      <Text style={[styles.gpsTitle, { color: colors.text }]}>
+                        Tọa độ GPS địa lý
+                      </Text>
+                    </View>
+                    {previewLat !== undefined && previewLon !== undefined ? (
+                      <Text style={[styles.gpsCoordsText, { color: '#10b981' }]}>
+                        {previewLat.toFixed(6)}, {previewLon.toFixed(6)}
+                      </Text>
+                    ) : (
+                      <Text style={[styles.gpsHintText, { color: colors.textFaint }]}>
+                        Tự động định vị chính xác khi lưu địa chỉ
+                      </Text>
+                    )}
+                  </View>
+
+                  <TouchableOpacity
+                    style={[
+                      styles.btnPreviewGps,
+                      {
+                        backgroundColor: colors.card,
+                        borderColor: colors.border,
+                        opacity:
+                          isGeocoding || !selectedWardCode || !addressText.trim() ? 0.55 : 1,
+                      },
+                    ]}
+                    disabled={isGeocoding || !selectedWardCode || !addressText.trim()}
+                    onPress={handlePreviewGPS}
+                  >
+                    {isGeocoding ? (
+                      <ActivityIndicator size="small" color={colors.primary} />
+                    ) : (
+                      <Text style={[styles.btnPreviewGpsText, { color: colors.text }]}>
+                        Kiểm tra định vị
+                      </Text>
+                    )}
+                  </TouchableOpacity>
+                </View>
+
+                {!!gpsMessage && (
+                  <Text
+                    style={[
+                      styles.gpsStatusMsg,
+                      {
+                        color:
+                          gpsStatus === 'error'
+                            ? '#ef4444'
+                            : gpsStatus === 'success'
+                            ? '#10b981'
+                            : colors.textMuted,
+                      },
+                    ]}
+                  >
+                    {gpsMessage}
+                  </Text>
+                )}
+              </View>
+
               <TouchableOpacity
                 style={[styles.btnSaveAddress, { backgroundColor: colors.primary }, isAdding && styles.btnDisabled]}
-                onPress={onSubmit}
-                disabled={isAdding}
+                onPress={handlePressSave}
+                disabled={isAdding || isGeocoding}
               >
                 {isAdding ? (
                   <ActivityIndicator size="small" color="#ffffff" />
@@ -531,5 +607,55 @@ const styles = StyleSheet.create({
   },
   btnDisabled: {
     opacity: 0.6,
+  },
+  gpsBox: {
+    marginTop: Spacing.md,
+    borderWidth: 1,
+    borderRadius: BorderRadius.md,
+    padding: Spacing.sm,
+    gap: 6,
+  },
+  gpsHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.sm,
+  },
+  gpsInfoCol: {
+    flex: 1,
+    gap: 2,
+  },
+  gpsTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  gpsTitle: {
+    fontSize: Typography.sizes.xs,
+    fontWeight: Typography.weights.bold,
+  },
+  gpsCoordsText: {
+    fontSize: 11,
+    fontWeight: Typography.weights.semibold,
+  },
+  gpsHintText: {
+    fontSize: 11,
+  },
+  btnPreviewGps: {
+    borderWidth: 1,
+    borderRadius: BorderRadius.sm,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 6,
+    minHeight: 30,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  btnPreviewGpsText: {
+    fontSize: 11,
+    fontWeight: Typography.weights.semibold,
+  },
+  gpsStatusMsg: {
+    fontSize: 11,
+    lineHeight: 16,
   },
 });

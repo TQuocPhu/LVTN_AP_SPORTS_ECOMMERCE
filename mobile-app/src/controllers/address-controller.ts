@@ -1,5 +1,10 @@
 import { apiClient } from '../services/apiClient';
-import { ApiResponse, ShippingAddress } from '../types';
+import {
+  ApiResponse,
+  ResolveAddressGpsRequest,
+  ResolveAddressGpsResponse,
+  ShippingAddress,
+} from '../types';
 
 export const addressController = {
   /**
@@ -21,9 +26,24 @@ export const addressController = {
     provinceId?: number;
     districtId?: number;
     wardCode?: string;
+    latitude?: number;
+    longitude?: number;
     isDefault?: boolean;
   }): Promise<ApiResponse<ShippingAddress>> {
     const res = await apiClient.post<ApiResponse<ShippingAddress>>('/customer/addresses', data);
+    return res.data;
+  },
+
+  /**
+   * Định vị tọa độ GPS chính xác từ 3 cấp GHN + Địa chỉ chi tiết qua Vietmap / Cascade
+   */
+  async resolveAddressGps(
+    data: ResolveAddressGpsRequest
+  ): Promise<ApiResponse<ResolveAddressGpsResponse>> {
+    const res = await apiClient.post<ApiResponse<ResolveAddressGpsResponse>>(
+      '/customer/addresses/resolve-gps',
+      data
+    );
     return res.data;
   },
 

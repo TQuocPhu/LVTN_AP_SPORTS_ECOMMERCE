@@ -25,6 +25,8 @@ export const addressService = {
     provinceId?: number;
     districtId?: number;
     wardCode?: string;
+    latitude?: number;
+    longitude?: number;
     isDefault?: boolean;
   }): Promise<ShippingAddress> {
     const res = await apiClient.post<ApiResponse<ShippingAddress>>('/customer/addresses', data);
