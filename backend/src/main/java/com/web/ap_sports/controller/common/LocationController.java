@@ -18,6 +18,7 @@ import java.util.stream.Stream;
 
 import com.web.ap_sports.service.common.geocoding.GeocodingCascadeService;
 import com.web.ap_sports.service.common.geocoding.GeoCoordinate;
+import com.web.ap_sports.service.common.geocoding.impl.VietmapGeocodingProvider;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -50,6 +51,7 @@ public class LocationController {
     private String ghnShopId;
 
     private final GeocodingCascadeService geocodingCascadeService;
+    private final VietmapGeocodingProvider vietmapGeocodingProvider;
     private final RestTemplate restTemplate = createRestTemplate();
 
     private static RestTemplate createRestTemplate() {
@@ -155,11 +157,19 @@ public class LocationController {
 
     /**
      * Proxy Reverse Geocoding (lat/lon -> địa danh).
-     * Ưu tiên Nominatim OpenStreetMap, tự động fallback sang BigDataCloud API nếu bị rate-limit hoặc chặn HTTP.
+     * Ưu tiên Vietmap reverse/v4 (nếu bật), tiếp đến Nominatim OpenStreetMap và fallback sang BigDataCloud API.
      */
     @GetMapping("/reverse-geocode")
     @SuppressWarnings("rawtypes")
     public ResponseEntity<ApiResponse<Object>> reverseGeocode(@RequestParam Double lat, @RequestParam Double lon) {
+        // 0. Ưu tiên Vietmap reverse/v4 nếu đã kích hoạt Key Services (trả sẵn data_old tương thích 3 cấp GHN)
+        if (vietmapGeocodingProvider != null && vietmapGeocodingProvider.isEnabled()) {
+            Optional<Map<String, Object>> vietmapResult = vietmapGeocodingProvider.reverseGeocode(lat, lon);
+            if (vietmapResult.isPresent()) {
+                return ResponseEntity.ok(ApiResponse.success("Reverse geocode (Vietmap) thành công.", vietmapResult.get()));
+            }
+        }
+
         // 1. Thử Nominatim OpenStreetMap
         try {
             URI uri = UriComponentsBuilder.fromHttpUrl("https://nominatim.openstreetmap.org/reverse")

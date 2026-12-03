@@ -1,14 +1,19 @@
 package com.web.ap_sports.service.customer.impl;
 
+import com.web.ap_sports.dto.request.customer.ResolveAddressGpsRequest;
 import com.web.ap_sports.dto.request.customer.ShippingAddressRequest;
+import com.web.ap_sports.dto.response.customer.ResolveAddressGpsResponse;
 import com.web.ap_sports.dto.response.customer.ShippingAddressResponse;
 import com.web.ap_sports.entity.ShippingAddress;
 import com.web.ap_sports.entity.User;
 import com.web.ap_sports.repository.OrderRepository;
 import com.web.ap_sports.repository.ShippingAddressRepository;
 import com.web.ap_sports.repository.UserRepository;
-import com.web.ap_sports.service.customer.ShippingAddressService;
+import com.web.ap_sports.service.common.geocoding.GeoResolveResult;
 import com.web.ap_sports.service.common.geocoding.GeocodingCascadeService;
+import com.web.ap_sports.service.common.geocoding.VietnamProvinceMergeRegistry;
+import com.web.ap_sports.service.common.geocoding.impl.VietmapGeocodingProvider;
+import com.web.ap_sports.service.customer.ShippingAddressService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -43,6 +48,10 @@ public class ShippingAddressServiceImpl implements ShippingAddressService {
     @Transactional
     public ShippingAddressResponse createAddress(String email, ShippingAddressRequest request) {
         User user = getUserByEmail(email);
+        validateProvinceConsistency(request.getAddress(), request.getCity());
+
+        Double validLat = sanitizeClientCoord(request.getLatitude(), request.getLongitude(), true);
+        Double validLon = sanitizeClientCoord(request.getLatitude(), request.getLongitude(), false);
 
         long count = shippingAddressRepository.countByUserId(user.getId());
         boolean shouldBeDefault = (count == 0) || (Boolean.TRUE.equals(request.getIsDefault()));
@@ -60,8 +69,8 @@ public class ShippingAddressServiceImpl implements ShippingAddressService {
                 .provinceId(request.getProvinceId())
                 .districtId(request.getDistrictId())
                 .wardCode(request.getWardCode())
-                .latitude(request.getLatitude())
-                .longitude(request.getLongitude())
+                .latitude(validLat)
+                .longitude(validLon)
                 .isDefault(shouldBeDefault)
                 .build();
 
@@ -78,6 +87,10 @@ public class ShippingAddressServiceImpl implements ShippingAddressService {
     public ShippingAddressResponse updateAddress(String email, Long addressId, ShippingAddressRequest request) {
         User user = getUserByEmail(email);
         ShippingAddress shippingAddress = getAddressByIdAndUser(addressId, user.getId());
+        validateProvinceConsistency(request.getAddress(), request.getCity());
+
+        Double validLat = sanitizeClientCoord(request.getLatitude(), request.getLongitude(), true);
+        Double validLon = sanitizeClientCoord(request.getLatitude(), request.getLongitude(), false);
 
         if (Boolean.TRUE.equals(request.getIsDefault()) && !shippingAddress.isDefault()) {
             shippingAddressRepository.resetDefaultAddressByUserId(user.getId());
@@ -98,13 +111,15 @@ public class ShippingAddressServiceImpl implements ShippingAddressService {
         if (request.getDistrictId() != null) shippingAddress.setDistrictId(request.getDistrictId());
         if (request.getWardCode() != null) shippingAddress.setWardCode(request.getWardCode());
 
-        if (request.getLatitude() != null) shippingAddress.setLatitude(request.getLatitude());
-        if (request.getLongitude() != null) shippingAddress.setLongitude(request.getLongitude());
+        if (validLat != null && validLon != null) {
+            shippingAddress.setLatitude(validLat);
+            shippingAddress.setLongitude(validLon);
+        }
 
         ShippingAddress updated = shippingAddressRepository.save(shippingAddress);
         log.info("Cập nhật địa chỉ giao hàng ID: {} cho user ID: {}", updated.getId(), user.getId());
 
-        if (addressTextChanged && request.getLatitude() == null && request.getLongitude() == null) {
+        if (addressTextChanged && validLat == null && validLon == null) {
             log.info("Địa chỉ ID: {} đã đổi nội dung địa lý → geocode lại tọa độ.", updated.getId());
             updated.setLatitude(null);
             updated.setLongitude(null);
@@ -171,7 +186,15 @@ public class ShippingAddressServiceImpl implements ShippingAddressService {
         log.info("[ShippingAddress Geocode] Địa chỉ ID: {} chưa có tọa độ, tiến hành geocode: '{}'",
                 address.getId(), fullAddressString);
 
-        geocodingCascadeService.geocode(fullAddressString).ifPresentOrElse(
+        var coordOpt = geocodingCascadeService.geocode(fullAddressString);
+        if (coordOpt.isEmpty() && address.getCity() != null && !address.getCity().isBlank()) {
+            String adminFallback = address.getCity() + ", Việt Nam";
+            log.info("[ShippingAddress Geocode] Fallback theo khu vực GHN cho địa chỉ ID: {}: '{}'",
+                    address.getId(), adminFallback);
+            coordOpt = geocodingCascadeService.geocode(adminFallback);
+        }
+
+        coordOpt.ifPresentOrElse(
             coord -> {
                 address.setLatitude(coord.latitude());
                 address.setLongitude(coord.longitude());
@@ -182,6 +205,100 @@ public class ShippingAddressServiceImpl implements ShippingAddressService {
             () -> log.warn("[ShippingAddress Geocode] ❌ Không geocode được địa chỉ ID: {} — cần xử lý thủ công.",
                     address.getId())
         );
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public ResolveAddressGpsResponse resolveAddressGps(ResolveAddressGpsRequest request) {
+        String detailProvince = VietnamProvinceMergeRegistry.extractExpectedProvinceFromAddress(request.getAddress());
+        if (!detailProvince.isBlank()
+                && !VietnamProvinceMergeRegistry.isSameProvinceScope(request.getProvinceName(), detailProvince)) {
+            return ResolveAddressGpsResponse.builder()
+                    .matched(false)
+                    .provinceMatched(false)
+                    .detectedProvince(detailProvince)
+                    .message("Địa chỉ chi tiết bạn nhập đang thuộc '" + detailProvince
+                            + "', không khớp với Tỉnh/Thành phố GHN '" + request.getProvinceName() + "' đã chọn.")
+                    .build();
+        }
+
+        String fullAddress = String.join(", ",
+                request.getAddress().trim(),
+                request.getWardName().trim(),
+                request.getDistrictName().trim(),
+                request.getProvinceName().trim(),
+                "Việt Nam");
+
+        GeoResolveResult resolved = geocodingCascadeService.resolveWithProvinceGuard(fullAddress, request.getProvinceName());
+        if (resolved.isMatched()) {
+            return ResolveAddressGpsResponse.builder()
+                    .latitude(resolved.coordinate().latitude())
+                    .longitude(resolved.coordinate().longitude())
+                    .provider(resolved.providerName())
+                    .matched(true)
+                    .provinceMatched(true)
+                    .detectedProvince(resolved.detectedProvince())
+                    .message("Đã định vị GPS chính xác từ địa chỉ.")
+                    .build();
+        }
+
+        if (resolved.isProvinceMismatch()) {
+            return ResolveAddressGpsResponse.builder()
+                    .matched(false)
+                    .provinceMatched(false)
+                    .detectedProvince(resolved.detectedProvince())
+                    .message("Địa chỉ chi tiết bạn nhập thuộc '" + resolved.detectedProvince()
+                            + "', không khớp với Tỉnh/Thành phố GHN '" + request.getProvinceName() + "'.")
+                    .build();
+        }
+
+        // Fallback an toàn trong nội bộ Quận/Phường GHN đã chọn khi số nhà/hẻm quá sâu chưa có trên bản đồ
+        String adminOnlyAddress = String.join(", ",
+                request.getWardName().trim(),
+                request.getDistrictName().trim(),
+                request.getProvinceName().trim(),
+                "Việt Nam");
+        GeoResolveResult adminFallback = geocodingCascadeService.resolveWithProvinceGuard(adminOnlyAddress, request.getProvinceName());
+        if (adminFallback.isMatched()) {
+            return ResolveAddressGpsResponse.builder()
+                    .latitude(adminFallback.coordinate().latitude())
+                    .longitude(adminFallback.coordinate().longitude())
+                    .provider(adminFallback.providerName())
+                    .matched(true)
+                    .provinceMatched(true)
+                    .detectedProvince(adminFallback.detectedProvince())
+                    .message("Đã định vị theo khu vực Phường/Quận đã chọn.")
+                    .build();
+        }
+
+        return ResolveAddressGpsResponse.builder()
+                .matched(false)
+                .provinceMatched(true)
+                .message("Tạm thời chưa xác định được tọa độ GPS tự động, hệ thống sẽ thử lại khi lưu.")
+                .build();
+    }
+
+    /**
+     * Ngăn gian lận phí ship khi người dùng chọn Tỉnh GHN gần cửa hàng
+     * nhưng cố tình gõ tên một Tỉnh/Thành phố khác hoàn toàn trong ô Địa chỉ chi tiết.
+     */
+    private void validateProvinceConsistency(String detailAddress, String cityString) {
+        String detailProvince = VietnamProvinceMergeRegistry.extractExpectedProvinceFromAddress(detailAddress);
+        String ghnProvince = VietnamProvinceMergeRegistry.extractExpectedProvinceFromAddress(cityString);
+        if (!detailProvince.isBlank() && !ghnProvince.isBlank()
+                && !VietnamProvinceMergeRegistry.isSameProvinceScope(ghnProvince, detailProvince)) {
+            throw new IllegalArgumentException(
+                    "Địa chỉ chi tiết bạn nhập thuộc '" + detailProvince
+                            + "', không khớp với Tỉnh/Thành phố GHN ('" + ghnProvince + "') đã chọn."
+            );
+        }
+    }
+
+    private Double sanitizeClientCoord(Double lat, Double lon, boolean returnLat) {
+        if (lat == null || lon == null || !VietmapGeocodingProvider.isValidVietnamCoordinate(lat, lon)) {
+            return null;
+        }
+        return returnLat ? lat : lon;
     }
 
     private String buildFullAddressString(ShippingAddress address) {

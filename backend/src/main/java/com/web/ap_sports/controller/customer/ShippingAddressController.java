@@ -1,7 +1,10 @@
 package com.web.ap_sports.controller.customer;
 
+import com.web.ap_sports.config.annotation.RateLimit;
+import com.web.ap_sports.dto.request.customer.ResolveAddressGpsRequest;
 import com.web.ap_sports.dto.request.customer.ShippingAddressRequest;
 import com.web.ap_sports.dto.response.ApiResponse;
+import com.web.ap_sports.dto.response.customer.ResolveAddressGpsResponse;
 import com.web.ap_sports.dto.response.customer.ShippingAddressResponse;
 import com.web.ap_sports.service.customer.ShippingAddressService;
 import jakarta.validation.Valid;
@@ -79,5 +82,17 @@ public class ShippingAddressController {
             @PathVariable("id") Long id) {
         ShippingAddressResponse updated = shippingAddressService.setDefaultAddress(authentication.getName(), id);
         return ResponseEntity.ok(ApiResponse.success("Đặt địa chỉ mặc định thành công.", updated));
+    }
+
+    /**
+     * Định vị tọa độ GPS từ 3 cấp GHN + Địa chỉ chi tiết qua Vietmap / Cascade (kèm kiểm tra khớp Tỉnh GHN).
+     * POST /api/v1/customer/addresses/resolve-gps
+     */
+    @PostMapping("/resolve-gps")
+    @RateLimit(key = "vietmap_resolve_gps", maxRequests = 20, windowSeconds = 60)
+    public ResponseEntity<ApiResponse<ResolveAddressGpsResponse>> resolveAddressGps(
+            @Valid @RequestBody ResolveAddressGpsRequest request) {
+        ResolveAddressGpsResponse resolved = shippingAddressService.resolveAddressGps(request);
+        return ResponseEntity.ok(ApiResponse.success(resolved.getMessage(), resolved));
     }
 }
