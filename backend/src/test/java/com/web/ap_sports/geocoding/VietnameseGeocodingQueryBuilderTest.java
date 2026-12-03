@@ -38,4 +38,16 @@ class VietnameseGeocodingQueryBuilderTest {
         assertTrue(queries.stream().anyMatch(q -> q.contains("3 Tháng 2")),
                 "Không được cắt mất số '3' của tên đường '3 Tháng 2'");
     }
+
+    @Test
+    @DisplayName("Giữ lại tên đường phía sau khi khách viết gộp Hẻm + Đường không có dấu phẩy và thêm biến thể 2 cấp")
+    void buildSearchQueries_AlleyInlineWithStreet_KeepsStreetFallbackAndTwoTierVariant() {
+        List<String> queries = VietnameseGeocodingQueryBuilder.buildSearchQueries(
+                "Hẻm 305 đường Phan Đình Phùng, Phường 6, Thành phố Trà Vinh, Tỉnh Trà Vinh"
+        );
+
+        assertTrue(queries.contains("Hẻm 305 đường Phan Đình Phùng, Phường 6, Thành phố Trà Vinh, Tỉnh Trà Vinh"));
+        assertTrue(queries.contains("đường Phan Đình Phùng, Phường 6, Thành phố Trà Vinh, Tỉnh Trà Vinh"));
+        assertTrue(queries.contains("đường Phan Đình Phùng, Phường 6, Trà Vinh"));
+    }
 }

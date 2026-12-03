@@ -112,7 +112,11 @@ app:
       token: ${GHN_TOKEN:}
       shop-id: ${GHN_SHOP_ID:}
   geocoding:
-    provider-order: nominatim,esri,photon,goong
+    provider-order: ${GEOCODING_PROVIDER_ORDER:vietmap,nominatim,esri,photon,goong}
+    vietmap:
+      enabled: ${VIETMAP_SERVICES_ENABLED:false}
+      api-key: ${VIETMAP_SERVICES_API_KEY:}
+      base-url: ${VIETMAP_BASE_URL:https://maps.vietmap.vn}
     goong:
       enabled: false
       api-key: ${GOONG_REST_API_KEY:}

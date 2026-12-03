@@ -1,5 +1,6 @@
 package com.web.ap_sports.service.common.geocoding;
 
+import com.web.ap_sports.service.common.geocoding.impl.VietmapGeocodingProvider;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -28,9 +29,21 @@ public class GeocodingCascadeServiceImpl implements GeocodingCascadeService {
 
     @Override
     public Optional<GeoCoordinate> geocode(String rawAddress) {
+        String inferredProvince = VietnamProvinceMergeRegistry.extractExpectedProvinceFromAddress(rawAddress);
+        return geocode(rawAddress, inferredProvince);
+    }
+
+    @Override
+    public Optional<GeoCoordinate> geocode(String rawAddress, String expectedProvince) {
+        GeoResolveResult resolved = resolveWithProvinceGuard(rawAddress, expectedProvince);
+        return resolved.isMatched() ? Optional.of(resolved.coordinate()) : Optional.empty();
+    }
+
+    @Override
+    public GeoResolveResult resolveWithProvinceGuard(String rawAddress, String expectedProvince) {
         if (rawAddress == null || rawAddress.isBlank()) {
             log.warn("[Geocode Cascade] Địa chỉ rỗng, bỏ qua.");
-            return Optional.empty();
+            return new GeoResolveResult(VietmapGeocodingProvider.ResolutionStatus.NOT_FOUND, null, null, null);
         }
 
         String[] order = providerOrderConfig.split(",");
@@ -46,11 +59,38 @@ public class GeocodingCascadeServiceImpl implements GeocodingCascadeService {
             }
             log.info("[Geocode Cascade] Đang thử provider: {} cho địa chỉ: '{}'", provider.getProviderName(), rawAddress);
             try {
-                Optional<GeoCoordinate> result = provider.geocode(rawAddress);
+                if (provider instanceof VietmapGeocodingProvider vietmapProvider) {
+                    VietmapGeocodingProvider.DetailedGeoResult detail = vietmapProvider.resolveDetailed(rawAddress, expectedProvince);
+                    if (detail.status() == VietmapGeocodingProvider.ResolutionStatus.MATCHED && detail.coordinate() != null) {
+                        return new GeoResolveResult(
+                                VietmapGeocodingProvider.ResolutionStatus.MATCHED,
+                                detail.coordinate(),
+                                vietmapProvider.getProviderName(),
+                                detail.detectedProvince()
+                        );
+                    }
+                    if (detail.status() == VietmapGeocodingProvider.ResolutionStatus.PROVINCE_MISMATCH) {
+                        // Dừng ngay khi Vietmap phát hiện địa chỉ chi tiết thuộc Tỉnh khác với Tỉnh GHN
+                        return new GeoResolveResult(
+                                VietmapGeocodingProvider.ResolutionStatus.PROVINCE_MISMATCH,
+                                null,
+                                vietmapProvider.getProviderName(),
+                                detail.detectedProvince()
+                        );
+                    }
+                    continue;
+                }
+
+                Optional<GeoCoordinate> result = provider.geocode(rawAddress, expectedProvince);
                 if (result.isPresent()) {
                     log.info("[Geocode Cascade] ✅ Thành công qua {}: lat={}, lng={}",
                             provider.getProviderName(), result.get().latitude(), result.get().longitude());
-                    return result;
+                    return new GeoResolveResult(
+                            VietmapGeocodingProvider.ResolutionStatus.MATCHED,
+                            result.get(),
+                            provider.getProviderName(),
+                            expectedProvince
+                    );
                 }
                 log.warn("[Geocode Cascade] Provider '{}' không tìm thấy kết quả.", provider.getProviderName());
             } catch (Exception e) {
@@ -59,6 +99,6 @@ public class GeocodingCascadeServiceImpl implements GeocodingCascadeService {
         }
 
         log.warn("[Geocode Cascade] ❌ Tất cả provider đều thất bại cho địa chỉ: '{}'", rawAddress);
-        return Optional.empty();
+        return new GeoResolveResult(VietmapGeocodingProvider.ResolutionStatus.NOT_FOUND, null, null, null);
     }
 }

@@ -32,6 +32,11 @@ public final class VietnameseGeocodingQueryBuilder {
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE
     );
 
+    private static final Pattern ALLEY_WITH_CODE_PREFIX = Pattern.compile(
+            "^(?:hẻm|ngõ|ngách|kiệt)\\s+(?:số\\s+)?[\\da-zA-Z]+(?:[/\\-][\\da-zA-Z]+)*(?:\\s*[-,]?\\s+|\\s+)",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE
+    );
+
     private static final Pattern ADMIN_WARD_TOKEN = Pattern.compile(
             "^(?:phường|xã|thị\\s+trấn|p\\.|x\\.|tt\\.)(?=\\s|$).*",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE
@@ -76,7 +81,13 @@ public final class VietnameseGeocodingQueryBuilder {
             }
 
             if (SUB_WARD_TOKEN.matcher(token).matches()) {
-                // Bỏ qua Khóm / Ấp / Tổ / Hẻm vì dữ liệu bản đồ mở không đánh chỉ mục cấp này
+                // Nếu khách viết gộp "Hẻm 305 đường Phan Đình Phùng" (không có dấu phẩy),
+                // chỉ tước phần "Hẻm 305" để giữ lại tên đường phía sau cho tầng fallback
+                String streetAfterAlley = ALLEY_WITH_CODE_PREFIX.matcher(token).replaceFirst("").trim();
+                if (!streetAfterAlley.isEmpty() && !SUB_WARD_TOKEN.matcher(streetAfterAlley).matches()
+                        && !HOUSE_ONLY_TOKEN.matcher(streetAfterAlley).matches()) {
+                    streetTokens.add(streetAfterAlley);
+                }
                 continue;
             }
             if (ADMIN_WARD_TOKEN.matcher(token).matches()) {
@@ -100,9 +111,16 @@ public final class VietnameseGeocodingQueryBuilder {
                 continue;
             }
 
-            // Nếu là chuỗi gộp "561B Phan Đình Phùng" thì tước số nhà phía đầu để giữ tên đường
+            // Nếu là chuỗi gộp "561B Phan Đình Phùng" hoặc "561B Hẻm 305 Phan Đình Phùng" thì tước phần đầu để giữ tên đường
             String strippedStreet = LEADING_HOUSE_PREFIX.matcher(token).replaceFirst("").trim();
-            if (!strippedStreet.isEmpty() && !SUB_WARD_TOKEN.matcher(strippedStreet).matches()) {
+            if (SUB_WARD_TOKEN.matcher(strippedStreet).matches()) {
+                String afterAlley = ALLEY_WITH_CODE_PREFIX.matcher(strippedStreet).replaceFirst("").trim();
+                if (!afterAlley.isEmpty() && !SUB_WARD_TOKEN.matcher(afterAlley).matches()) {
+                    streetTokens.add(afterAlley);
+                }
+                continue;
+            }
+            if (!strippedStreet.isEmpty()) {
                 streetTokens.add(strippedStreet);
             }
         }
@@ -110,6 +128,11 @@ public final class VietnameseGeocodingQueryBuilder {
         String provinceOrCityTail = deduplicateCityProvinceTail(cityProvinceTokens);
         String primaryProvince = extractPrimaryProvince(cityProvinceTokens);
         String streetOnly = streetTokens.isEmpty() ? null : streetTokens.get(0);
+
+        // Tầng 1.5: Nếu chuỗi gốc có cấp Quận/Huyện cũ, tạo thêm biến thể 2 cấp (bỏ Quận/Huyện) cho bản đồ hành chính mới
+        if (streetOnly != null && wardToken != null && !primaryProvince.isEmpty()) {
+            queries.add(streetOnly + ", " + wardToken + ", " + primaryProvince);
+        }
 
         // Tầng 2: Tên đường + Phường + Thành phố/Tỉnh
         if (streetOnly != null && wardToken != null && !provinceOrCityTail.isEmpty()) {
