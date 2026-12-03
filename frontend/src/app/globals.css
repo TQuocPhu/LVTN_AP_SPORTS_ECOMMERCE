@@ -451,3 +451,7 @@ footer.ap-footer .footer-divider {
 .dark .custom-thin-scrollbar::-webkit-scrollbar-thumb {
   background-color: rgba(71, 85, 105, 0.75);
 }
+
+.dark .custom-thin-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(249, 115, 22, 0.85);
+}

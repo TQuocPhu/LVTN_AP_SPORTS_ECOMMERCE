@@ -444,7 +444,7 @@ export default function Navbar() {
         </div>
 
         {/* 5.2. Nội dung Drawer (Cuộn mượt mà) */}
-        <div className="flex-1 overflow-y-auto px-5 py-5 space-y-5">
+        <div className="flex-1 overflow-y-auto custom-thin-scrollbar px-5 py-5 space-y-5">
           {/* 5.2.1. Thanh Tìm Kiếm Full-Width */}
           <div className="w-full">
             <NavbarSearchBar

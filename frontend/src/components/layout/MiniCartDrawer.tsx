@@ -98,7 +98,7 @@ export default function MiniCartDrawer({ isOpen, onClose }: MiniCartDrawerProps)
           )}
 
           {/* Drawer Items List */}
-          <div className="flex-1 overflow-y-auto p-5 space-y-4 divide-y divide-slate-100 dark:divide-slate-800/60">
+          <div className="flex-1 overflow-y-auto custom-thin-scrollbar p-5 space-y-4 divide-y divide-slate-100 dark:divide-slate-800/60">
             {isLoading && items.length === 0 ? (
               <div className="h-full flex flex-col items-center justify-center space-y-3 text-slate-400">
                 <div className="w-8 h-8 border-2 border-orange-500 border-t-transparent rounded-full animate-spin" />

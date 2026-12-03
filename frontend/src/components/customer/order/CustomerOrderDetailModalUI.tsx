@@ -163,7 +163,7 @@ export function CustomerOrderDetailModalUI({
         </div>
 
         {/* Modal Body */}
-        <div className="p-6 overflow-y-auto space-y-6 text-xs">
+        <div className="p-6 overflow-y-auto custom-thin-scrollbar space-y-6 text-xs">
           {/* Stepper Timeline hoặc Banner Trạng Thái Kết Thúc (cancelled / returned / payment_failed) */}
           {isTerminalAborted ? (
             <div

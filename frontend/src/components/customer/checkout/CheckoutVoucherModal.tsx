@@ -166,7 +166,7 @@ export function CheckoutVoucherModal({
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto p-5 space-y-6">
+        <div className="flex-1 overflow-y-auto custom-thin-scrollbar p-5 space-y-6">
           {loading ? (
             <div className="py-12 flex flex-col items-center justify-center gap-2 text-slate-400 text-xs">
               <Loader2 className="w-6 h-6 animate-spin text-orange-500" />

@@ -43,7 +43,7 @@ export default function AddressModal({ isOpen, onClose, addressToEdit, onSave }:
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl relative">
+      <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto custom-thin-scrollbar rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl relative">
         <div className="p-6 sm:p-8 space-y-5">
 
           {/* Close Button */}

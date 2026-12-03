@@ -71,7 +71,7 @@ export default function NotificationBell({ noBorder = false }: NotificationBellP
             </div>
 
             {/* List */}
-            <div className="max-h-[60vh] overflow-y-auto">
+            <div className="max-h-[60vh] overflow-y-auto custom-thin-scrollbar">
               {notifications.length > 0 ? (
                 <div className="flex flex-col">
                   {notifications.slice(0, 10).map((notif) => {

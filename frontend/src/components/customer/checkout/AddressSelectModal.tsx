@@ -51,7 +51,7 @@ export function AddressSelectModal({
         </div>
 
         {/* Modal Body - Address List */}
-        <div className="p-5 overflow-y-auto space-y-3 flex-1">
+        <div className="p-5 overflow-y-auto custom-thin-scrollbar space-y-3 flex-1">
           {addresses.length === 0 ? (
             <div className="py-8 text-center text-xs text-slate-500 dark:text-slate-400">
               Chưa có địa chỉ nào trong danh sách.

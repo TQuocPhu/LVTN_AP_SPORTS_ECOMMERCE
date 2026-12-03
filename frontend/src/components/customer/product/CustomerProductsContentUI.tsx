@@ -131,7 +131,7 @@ export function CustomerProductsContentUI() {
             className="fixed inset-0 bg-black/60 backdrop-blur-sm"
             onClick={() => store.setMobileFilterOpen(false)}
           />
-          <div className="relative ml-auto w-full max-w-xs bg-white dark:bg-slate-950 h-full overflow-y-auto p-5 shadow-2xl flex flex-col space-y-4">
+          <div className="relative ml-auto w-full max-w-xs bg-white dark:bg-slate-950 h-full overflow-y-auto custom-thin-scrollbar p-5 shadow-2xl flex flex-col space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
               <h3 className="font-bold text-sm text-slate-900 dark:text-slate-100">
                 Bộ Lọc Tìm Kiếm

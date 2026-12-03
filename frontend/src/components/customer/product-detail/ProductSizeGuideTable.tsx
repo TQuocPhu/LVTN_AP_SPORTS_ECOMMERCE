@@ -80,7 +80,7 @@ export function ProductSizeGuideTable({ initialCategory = 'shoes' }: ProductSize
       </div>
 
       {/* Tab Content Table */}
-      <div className="border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden max-h-[420px] overflow-y-auto scrollbar-thin">
+      <div className="border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden max-h-[420px] overflow-y-auto custom-thin-scrollbar">
         {tab === 'shoes' && (
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-white font-extrabold uppercase tracking-wider sticky top-0 border-b border-slate-200 dark:border-slate-800">

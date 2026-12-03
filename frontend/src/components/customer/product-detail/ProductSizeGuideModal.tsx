@@ -142,7 +142,7 @@ export function ProductSizeGuideModal({
         </div>
 
         {/* Scrollable Content Body */}
-        <div className="p-6 space-y-6 overflow-y-auto">
+        <div className="p-6 space-y-6 overflow-y-auto custom-thin-scrollbar">
           {/* ========================================================================= */}
           {/* TAB 1: GIÀY THỂ THAO */}
           {/* ========================================================================= */}

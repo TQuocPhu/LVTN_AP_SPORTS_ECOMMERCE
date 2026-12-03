@@ -73,7 +73,7 @@ export const CustomerOrderReviewModalUI: React.FC<
         </div>
 
         {/* Content */}
-        <div className="p-6 space-y-5 max-h-[80vh] overflow-y-auto">
+        <div className="p-6 space-y-5 max-h-[80vh] overflow-y-auto custom-thin-scrollbar">
           {/* Product info preview */}
           <div className="flex items-center gap-4 p-3 rounded-xl bg-slate-50 dark:bg-slate-700/40 border border-slate-100 dark:border-slate-700/60">
             {selectedOrderItem.productImage ? (
