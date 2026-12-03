@@ -5,20 +5,7 @@ import { ShippingAddress, ShippingAddressRequest, GhnProvince, GhnDistrict, GhnW
 import { isApiError } from '@/services/api-client';
 import { useLocation } from '@/hooks/useLocation';
 import { locationController } from '@/controllers/location-controller';
-
-// Forward Geocoding via Backend Proxy (chống CORS & rate-limit)
-async function forwardGeocode(query: string): Promise<{ lat: number; lon: number } | null> {
-  try {
-    const res = await locationController.forwardGeocode(query);
-    const data = res?.data as { lat?: string | number; lon?: string | number } | undefined;
-    if (data && data.lat && data.lon) {
-      return { lat: parseFloat(String(data.lat)), lon: parseFloat(String(data.lon)) };
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
+import { addressController } from '@/controllers/address-controller';
 
 // Chuẩn hóa tên đơn vị hành chính tiếng Việt (bỏ tiền tố Tỉnh, Thành phố, Quận, Huyện, Phường, Xã...)
 function cleanAdminName(name: string): string {
@@ -102,9 +89,11 @@ export interface UseAddressModalReturn {
 
   // GPS & Geocoding
   gpsStatus: GpsStatus;
+  gpsMessage: string | null;
   isGettingGPS: boolean;
   isGeocoding: boolean;
   handleGetGPS: () => void;
+  handlePreviewGPS: () => Promise<void>;
 
   // Validation & submission
   fieldErrors: Record<string, string>;
@@ -137,6 +126,7 @@ export function useAddressModal({
 
   // GPS & Geocoding state
   const [gpsStatus, setGpsStatus] = useState<GpsStatus>('idle');
+  const [gpsMessage, setGpsMessage] = useState<string | null>(null);
   const [isGettingGPS, setIsGettingGPS] = useState(false);
   const [isGeocoding, setIsGeocoding] = useState(false);
 
@@ -163,6 +153,7 @@ export function useAddressModal({
     setLatitude(undefined);
     setLongitude(undefined);
     setGpsStatus('idle');
+    setGpsMessage(null);
   }, []);
 
   const setSelectedProvinceId = useCallback((id: number | null) => {
@@ -170,6 +161,7 @@ export function useAddressModal({
     setLatitude(undefined);
     setLongitude(undefined);
     setGpsStatus('idle');
+    setGpsMessage(null);
   }, [setSelectedProvinceIdRaw]);
 
   const setSelectedDistrictId = useCallback((id: number | null) => {
@@ -177,6 +169,7 @@ export function useAddressModal({
     setLatitude(undefined);
     setLongitude(undefined);
     setGpsStatus('idle');
+    setGpsMessage(null);
   }, [setSelectedDistrictIdRaw]);
 
   const setSelectedWardCode = useCallback((code: string | null) => {
@@ -184,12 +177,14 @@ export function useAddressModal({
     setLatitude(undefined);
     setLongitude(undefined);
     setGpsStatus('idle');
+    setGpsMessage(null);
   }, [setSelectedWardCodeRaw]);
 
   // Reset & khởi tạo form khi mở modal
   useEffect(() => {
     setFieldErrors({});
     setGpsStatus('idle');
+    setGpsMessage(null);
     if (addressToEdit) {
       setFullName(addressToEdit.fullName || '');
       setPhone(addressToEdit.phone || '');
@@ -220,34 +215,74 @@ export function useAddressModal({
     });
   }, []);
 
-  // Forward Geocoding: tính lat/lon từ địa chỉ text (Nominatim)
-  const resolveGeocode = useCallback(async (): Promise<{ lat?: number; lon?: number }> => {
-    const fullAddr = [addressDetail, wardName, districtName, provinceName].filter(Boolean).join(', ');
-    if (!fullAddr) return {};
+  // Forward Geocoding: tính lat/lon từ 3 cấp GHN + Địa chỉ chi tiết qua Vietmap / Cascade (kèm khóa chéo Tỉnh)
+  const resolveGeocode = useCallback(async (): Promise<{
+    lat?: number;
+    lon?: number;
+    provinceMismatchMessage?: string;
+  }> => {
+    if (!addressDetail.trim() || !provinceName || !districtName || !wardName) {
+      return {};
+    }
     setIsGeocoding(true);
+    setGpsMessage(null);
     try {
-      const coords = await forwardGeocode(fullAddr);
-      if (coords) {
-        setLatitude(coords.lat);
-        setLongitude(coords.lon);
-        setGpsStatus('success');
-        return { lat: coords.lat, lon: coords.lon };
-      }
-      // Fallback: geocode từ Quận/Huyện + Tỉnh/Thành
-      if (districtName && provinceName) {
-        const fallback = await forwardGeocode(`${districtName}, ${provinceName}`);
-        if (fallback) {
-          setLatitude(fallback.lat);
-          setLongitude(fallback.lon);
+      const res = await addressController.resolveAddressGps({
+        address: addressDetail.trim(),
+        provinceName,
+        districtName,
+        wardName,
+      });
+      const data = res?.data;
+      if (data) {
+        if (!data.provinceMatched) {
+          const msg =
+            data.message ||
+            'Địa chỉ chi tiết không khớp với Tỉnh/Thành phố GHN đã chọn.';
+          setGpsStatus('error');
+          setGpsMessage(msg);
+          return { provinceMismatchMessage: msg };
+        }
+        if (data.matched && data.latitude && data.longitude) {
+          setLatitude(data.latitude);
+          setLongitude(data.longitude);
           setGpsStatus('success');
-          return { lat: fallback.lat, lon: fallback.lon };
+          setGpsMessage('Đã định vị GPS');
+          return { lat: data.latitude, lon: data.longitude };
+        }
+        if (data.message) {
+          setGpsMessage(data.message);
         }
       }
+    } catch {
+      setGpsStatus('error');
+      setGpsMessage('Không thể kết nối định vị GPS, hệ thống sẽ thử lại khi lưu.');
     } finally {
       setIsGeocoding(false);
     }
     return {};
   }, [addressDetail, wardName, districtName, provinceName]);
+
+  // Kiểm tra định vị trước khi lưu ngay trên Modal
+  const handlePreviewGPS = useCallback(async () => {
+    const errs: Record<string, string> = {};
+    if (!selectedProvinceId) errs.province = 'Vui lòng chọn Tỉnh/Thành phố';
+    if (!selectedDistrictId) errs.district = 'Vui lòng chọn Quận/Huyện';
+    if (!selectedWardCode) errs.ward = 'Vui lòng chọn Phường/Xã';
+    if (!addressDetail.trim()) errs.address = 'Vui lòng nhập địa chỉ chi tiết trước khi định vị';
+    if (Object.keys(errs).length > 0) {
+      setFieldErrors((prev) => ({ ...prev, ...errs }));
+      return;
+    }
+
+    const result = await resolveGeocode();
+    if (result.provinceMismatchMessage) {
+      setFieldErrors((prev) => ({
+        ...prev,
+        address: result.provinceMismatchMessage!,
+      }));
+    }
+  }, [selectedProvinceId, selectedDistrictId, selectedWardCode, addressDetail, resolveGeocode]);
 
   // Nút Lấy vị trí GPS:
   // Luôn lấy vị trí GPS thực từ trình duyệt và Reverse Geocode tự động chọn 3 ô Dropdown (Tỉnh > Quận > Phường)
@@ -405,6 +440,10 @@ export function useAddressModal({
       let finalLon = longitude;
       if (!finalLat || !finalLon) {
         const coords = await resolveGeocode();
+        if (coords.provinceMismatchMessage) {
+          setFieldErrors({ address: coords.provinceMismatchMessage });
+          return;
+        }
         finalLat = coords.lat;
         finalLon = coords.lon;
       }
@@ -473,9 +512,11 @@ export function useAddressModal({
 
     // GPS & Geocoding
     gpsStatus,
+    gpsMessage,
     isGettingGPS,
     isGeocoding,
     handleGetGPS,
+    handlePreviewGPS,
 
     // Validation & submission
     fieldErrors,

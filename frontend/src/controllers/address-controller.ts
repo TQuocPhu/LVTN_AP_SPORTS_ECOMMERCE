@@ -1,5 +1,10 @@
 import { apiClient, ApiResponse } from '@/services/api-client';
-import { ShippingAddress, ShippingAddressRequest } from '@/types/address';
+import {
+  ShippingAddress,
+  ShippingAddressRequest,
+  ResolveAddressGpsRequest,
+  ResolveAddressGpsResponse,
+} from '@/types/address';
 
 /**
  * Frontend Controller xử lý các lệnh gọi API Địa chỉ giao hàng.
@@ -40,5 +45,17 @@ export const addressController = {
     return apiClient<ShippingAddress>(`/customer/addresses/${id}/default`, {
       method: 'PATCH',
     });
+  },
+
+  /**
+   * Định vị tọa độ GPS chính xác từ 3 cấp GHN + Địa chỉ chi tiết qua Vietmap (có kiểm tra chéo Tỉnh GHN).
+   */
+  async resolveAddressGps(
+    data: ResolveAddressGpsRequest
+  ): Promise<ApiResponse<ResolveAddressGpsResponse>> {
+    return apiClient.post<ApiResponse<ResolveAddressGpsResponse>>(
+      '/customer/addresses/resolve-gps',
+      data
+    );
   },
 };

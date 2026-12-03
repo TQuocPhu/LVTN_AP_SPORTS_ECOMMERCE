@@ -28,6 +28,23 @@ export interface ShippingAddressRequest {
   isDefault?: boolean;
 }
 
+export interface ResolveAddressGpsRequest {
+  address: string;
+  provinceName: string;
+  districtName: string;
+  wardName: string;
+}
+
+export interface ResolveAddressGpsResponse {
+  latitude?: number | null;
+  longitude?: number | null;
+  provider?: string | null;
+  matched: boolean;
+  provinceMatched: boolean;
+  detectedProvince?: string | null;
+  message?: string | null;
+}
+
 // GHN Location Master Data Types
 export interface GhnProvince {
   ProvinceID: number;

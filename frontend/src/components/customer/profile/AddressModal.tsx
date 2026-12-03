@@ -22,8 +22,8 @@ export default function AddressModal({ isOpen, onClose, addressToEdit, onSave }:
     loadingProvinces, loadingDistricts, loadingWards,
     selectedProvinceId, selectedDistrictId, selectedWardCode,
     setSelectedProvinceId, setSelectedDistrictId, setSelectedWardCode,
-    gpsStatus, isGettingGPS, isGeocoding,
-    handleGetGPS, fieldErrors, clearFieldError,
+    gpsStatus, gpsMessage, isGettingGPS, isGeocoding,
+    handleGetGPS, handlePreviewGPS, fieldErrors, clearFieldError,
     isSubmitting, hasLocationSelected, handleSubmit,
   } = useAddressModal({ isOpen, addressToEdit, onSave, onClose });
 
@@ -232,7 +232,7 @@ export default function AddressModal({ isOpen, onClose, addressToEdit, onSave }:
                     Tọa độ GPS địa lý
                   </p>
                   {latitude && longitude ? (
-                    <p className="text-xs text-slate-500 dark:text-slate-400 font-mono">
+                    <p className="text-xs text-emerald-600 dark:text-emerald-400 font-mono">
                       {latitude.toFixed(6)}, {longitude.toFixed(6)}
                     </p>
                   ) : (
@@ -241,12 +241,41 @@ export default function AddressModal({ isOpen, onClose, addressToEdit, onSave }:
                     </p>
                   )}
                 </div>
+
+                <button
+                  id="btn-preview-address-gps"
+                  type="button"
+                  disabled={isGeocoding || isGettingGPS || !hasLocationSelected}
+                  onClick={handlePreviewGPS}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {isGeocoding ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-500" />
+                  ) : (
+                    <Navigation className="w-3.5 h-3.5 text-blue-500" />
+                  )}
+                  Kiểm tra định vị
+                </button>
               </div>
 
               {isGeocoding && (
-                <p className="text-xs text-blue-400 flex items-center gap-1">
+                <p className="text-xs text-blue-500 dark:text-blue-400 flex items-center gap-1">
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  Đang tự động tính tọa độ từ địa chỉ...
+                  Đang định vị tọa độ chính xác từ địa chỉ...
+                </p>
+              )}
+
+              {!isGeocoding && gpsMessage && (
+                <p
+                  className={`text-xs ${
+                    gpsStatus === 'error'
+                      ? 'text-red-500 dark:text-red-400'
+                      : gpsStatus === 'success'
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : 'text-slate-500 dark:text-slate-400'
+                  }`}
+                >
+                  {gpsMessage}
                 </p>
               )}
             </div>
