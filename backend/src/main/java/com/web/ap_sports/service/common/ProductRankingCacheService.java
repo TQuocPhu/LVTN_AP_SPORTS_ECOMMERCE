@@ -57,7 +57,7 @@ public class ProductRankingCacheService {
     public List<Long> getCachedFeaturedProductIds(int limit) {
         int safeLimit = Math.max(1, Math.min(limit, 24));
         log.debug("[Redis Cache Miss] Nạp danh sách ID Trang Thiết Bị Nổi Bật (limit={}) từ Database...", safeLimit);
-        return new ArrayList<>(productRepository.findFeaturedProductIds(PageRequest.of(0, safeLimit)));
+        return new ArrayList<>(productRepository.findFeaturedProductIds(safeLimit));
     }
 
     /**

@@ -122,7 +122,7 @@ public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpec
         "LEFT JOIN Review r ON r.product.id = p.id AND r.status = 'approved' " +
         "WHERE p.status = 'in_stock' " +
         "GROUP BY p.id, p.createdAt " +
-        "ORDER BY COALESCE(AVG(r.rating), 0.0) DESC, COUNT(r.id) DESC, p.createdAt DESC"
+        "ORDER BY COALESCE(AVG(r.rating), 0.0) DESC, COUNT(r.id) DESC, p.createdAt DESC, p.id DESC"
     )
     List<Long> findTopRatedProductIds(org.springframework.data.domain.Pageable pageable);
 
@@ -130,9 +130,12 @@ public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpec
      * Lấy danh sách ID sản phẩm nổi bật (in_stock) theo 3 tầng ưu tiên:
      * - Mức 2: Vừa có đơn hàng thành công (delivered/completed) vừa có đánh giá tốt (>= 4.0 sao).
      * - Mức 1: Có đơn hàng thành công hoặc có đánh giá đã duyệt.
-     * - Mức 0: Chưa có đơn hàng và chưa có đánh giá (tự động bù theo sản phẩm mới nhất created_at DESC nếu chưa đủ limit).
-     * Lưu ý kỹ thuật: Tách 2 subquery tổng hợp sẵn `sales` và `rev` theo product_id trước khi LEFT JOIN
-     * để tránh tích Đề-các (Cartesian product) làm nhân sai số lượng bán SUM(oi.quantity) và lượt đánh giá COUNT(r.id).
+     * - Mức 0: Chưa có đơn hàng và chưa có đánh giá (tự động bù theo sản phẩm mới nhất created_at DESC, p.id DESC nếu chưa đủ limit).
+     * Lưu ý kỹ thuật:
+     * - Tách 2 subquery tổng hợp sẵn `sales` và `rev` theo product_id trước khi LEFT JOIN
+     *   để tránh tích Đề-các (Cartesian product) làm nhân sai số lượng bán SUM(oi.quantity) và lượt đánh giá COUNT(r.id).
+     * - Dùng `LIMIT :limit` tường minh thay cho `Pageable` để tránh rủi ro Spring Data nối thêm `Sort`/`ORDER BY` thứ hai vào native query,
+     *   và chốt `, p.id DESC` cuối `ORDER BY` để thứ tự luôn ổn định khi các sản phẩm trùng `created_at`.
      */
     @Query(
         value = "SELECT p.id " +
@@ -160,9 +163,11 @@ public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpec
                 "  COALESCE(sales.sold_qty, 0) DESC, " +
                 "  COALESCE(rev.avg_rating, 0) DESC, " +
                 "  COALESCE(rev.review_cnt, 0) DESC, " +
-                "  p.created_at DESC",
+                "  p.created_at DESC, " +
+                "  p.id DESC " +
+                "LIMIT :limit",
         nativeQuery = true
     )
-    List<Long> findFeaturedProductIds(org.springframework.data.domain.Pageable pageable);
+    List<Long> findFeaturedProductIds(@org.springframework.data.repository.query.Param("limit") int limit);
 }
 

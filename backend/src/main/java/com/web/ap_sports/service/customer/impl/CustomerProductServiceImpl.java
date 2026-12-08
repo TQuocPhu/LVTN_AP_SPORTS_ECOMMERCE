@@ -260,7 +260,7 @@ public class CustomerProductServiceImpl implements CustomerProductService {
             }
         }
         if (orderedIds == null) {
-            orderedIds = productRepository.findFeaturedProductIds(PageRequest.of(0, safeLimit));
+            orderedIds = productRepository.findFeaturedProductIds(safeLimit);
         }
         return getOrderedProductsByIds(orderedIds);
     }
