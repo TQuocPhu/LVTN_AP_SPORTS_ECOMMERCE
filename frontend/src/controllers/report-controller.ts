@@ -6,6 +6,7 @@ import {
   TopMerchandiseReportResponse,
   WarehouseReportResponse,
   ReportDrilldownOrder,
+  ReportDrilldownOrderSummary,
   WarehouseDrilldownStock,
   WarehouseDrilldownTransaction,
   ChartDrilldownRequest,
@@ -170,6 +171,33 @@ export const reportController = {
 
     return apiClient.get<ApiResponse<PageResponse<ReportDrilldownOrder>>>(
       `/admin/reports/drilldown-orders?${q.toString()}`,
+      { suppressErrorToast: true }
+    );
+  },
+
+  /**
+   * Lấy tổng hợp số liệu trên TOÀN BỘ tập đơn khớp bộ lọc drill-down (không phân trang),
+   * giúp thanh tóm tắt trong Modal luôn khớp 100% với biểu đồ.
+   */
+  async getDrilldownOrdersSummary(
+    req: ChartDrilldownRequest
+  ): Promise<ApiResponse<ReportDrilldownOrderSummary>> {
+    const q = new URLSearchParams();
+    if (req.timeRange) q.append('timeRange', req.timeRange);
+    if (req.startDate) q.append('startDate', req.startDate);
+    if (req.endDate) q.append('endDate', req.endDate);
+    if (req.specificDate) q.append('specificDate', req.specificDate);
+    if (req.statusGroup) q.append('statusGroup', req.statusGroup);
+    if (req.paymentMethod) q.append('paymentMethod', req.paymentMethod);
+    if (req.productId !== undefined && req.productId !== null) {
+      q.append('productId', req.productId.toString());
+    }
+    if (req.categoryId !== undefined && req.categoryId !== null) {
+      q.append('categoryId', req.categoryId.toString());
+    }
+
+    return apiClient.get<ApiResponse<ReportDrilldownOrderSummary>>(
+      `/admin/reports/drilldown-orders/summary?${q.toString()}`,
       { suppressErrorToast: true }
     );
   },

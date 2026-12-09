@@ -16,6 +16,7 @@ import {
 import {
   ChartDrilldownRequest,
   ReportDrilldownOrder,
+  ReportDrilldownOrderSummary,
   WarehouseDrilldownStock,
   WarehouseDrilldownTransaction,
 } from '@/types/report';
@@ -32,6 +33,7 @@ export interface AdminChartDrilldownModalProps {
   totalElements: number;
   totalPages: number;
   orders: ReportDrilldownOrder[];
+  orderSummary?: ReportDrilldownOrderSummary | null;
   stocks: WarehouseDrilldownStock[];
   transactions: WarehouseDrilldownTransaction[];
   onPageChange: (page: number) => void;
@@ -56,6 +58,7 @@ export const AdminChartDrilldownModal: React.FC<AdminChartDrilldownModalProps> =
   totalElements,
   totalPages,
   orders,
+  orderSummary,
   stocks,
   transactions,
   onPageChange,
@@ -77,6 +80,23 @@ export const AdminChartDrilldownModal: React.FC<AdminChartDrilldownModalProps> =
 
   const pageOrderRevenue = orders.reduce((s, o) => s + (o.finalAmount || 0), 0);
   const pageOrderQty = orders.reduce((s, o) => s + (o.totalQuantity || 0), 0);
+  const isItemFiltered = Boolean(
+    orderSummary?.itemFiltered || activeRequest.productId || activeRequest.categoryId
+  );
+  const pageMatchedQty = orders.reduce(
+    (s, o) => s + (o.matchedQuantity ?? o.totalQuantity ?? 0),
+    0
+  );
+  const pageMatchedSubtotal = orders.reduce(
+    (s, o) => s + (o.matchedSubtotal ?? o.finalAmount ?? 0),
+    0
+  );
+  const summaryOrderQty = orderSummary ? orderSummary.totalOrderQuantity : pageOrderQty;
+  const summaryOrderRevenue = orderSummary ? orderSummary.totalOrderAmount : pageOrderRevenue;
+  const summaryMatchedQty = orderSummary ? orderSummary.matchedItemQuantity : pageMatchedQty;
+  const summaryMatchedRevenue = orderSummary
+    ? orderSummary.matchedItemRevenue
+    : pageMatchedSubtotal;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-900/60 backdrop-blur-xs">
@@ -127,22 +147,46 @@ export const AdminChartDrilldownModal: React.FC<AdminChartDrilldownModalProps> =
           </div>
         </div>
 
-        {/* Thanh tóm tắt nhanh trang hiện tại cho bảng Đơn hàng */}
+        {/* Thanh tóm tắt nhanh toàn bộ kết quả khớp biểu đồ cho bảng Đơn hàng */}
         {activeRequest.mode === 'ORDERS' && !loading && orders.length > 0 && (
           <div className="px-6 py-2.5 bg-orange-50/60 border-b border-orange-100 flex flex-wrap items-center justify-between gap-3 text-xs">
             <span className="text-slate-600">
               Đang hiển thị <strong className="text-slate-900">{orders.length}</strong> /{' '}
               <strong className="text-slate-900">{totalElements}</strong> đơn hàng khớp nút biểu đồ
             </span>
-            <div className="flex items-center gap-4">
-              <span className="text-slate-600">
-                SL sản phẩm trang này: <strong className="text-slate-900">{pageOrderQty} món</strong>
-              </span>
-              <span className="text-slate-600">
-                Tổng giá trị trang này:{' '}
-                <strong className="text-orange-600">{formatCurrency(pageOrderRevenue)}</strong>
-              </span>
-            </div>
+            {isItemFiltered ? (
+              <div className="flex flex-wrap items-center gap-4">
+                <span className="text-slate-600">
+                  SL khớp lọc:{' '}
+                  <strong className="text-slate-900">{summaryMatchedQty} món</strong>
+                </span>
+                <span className="text-slate-600">
+                  Doanh thu SP khớp lọc:{' '}
+                  <strong className="text-emerald-700">
+                    {formatCurrency(summaryMatchedRevenue)}
+                  </strong>
+                </span>
+                <span className="text-slate-500">
+                  Tổng thực thu {totalElements} đơn:{' '}
+                  <strong className="text-orange-600">
+                    {formatCurrency(summaryOrderRevenue)}
+                  </strong>
+                </span>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center gap-4">
+                <span className="text-slate-600">
+                  Tổng SL toàn kỳ:{' '}
+                  <strong className="text-slate-900">{summaryOrderQty} món</strong>
+                </span>
+                <span className="text-slate-600">
+                  Tổng giá trị toàn kỳ:{' '}
+                  <strong className="text-orange-600">
+                    {formatCurrency(summaryOrderRevenue)}
+                  </strong>
+                </span>
+              </div>
+            )}
           </div>
         )}
 
@@ -245,10 +289,27 @@ export const AdminChartDrilldownModal: React.FC<AdminChartDrilldownModalProps> =
                         </td>
 
                         <td className="py-3 px-4 text-center font-black text-slate-900 whitespace-nowrap">
-                          {ord.totalQuantity} món
+                          {isItemFiltered ? (
+                            <div>
+                              <div>{ord.matchedQuantity ?? ord.totalQuantity} món</div>
+                              {ord.matchedQuantity !== undefined &&
+                                ord.matchedQuantity !== ord.totalQuantity && (
+                                  <div className="text-[10px] font-medium text-slate-400">
+                                    Cả đơn: {ord.totalQuantity} món
+                                  </div>
+                                )}
+                            </div>
+                          ) : (
+                            <span>{ord.totalQuantity} món</span>
+                          )}
                         </td>
 
                         <td className="py-3 px-4 text-right whitespace-nowrap">
+                          {isItemFiltered && ord.matchedSubtotal !== undefined && (
+                            <div className="text-[10.5px] font-bold text-emerald-700 mb-0.5">
+                              SP lọc: {formatCurrency(ord.matchedSubtotal)}
+                            </div>
+                          )}
                           <div className="font-black text-slate-900 text-xs">
                             {formatCurrency(ord.finalAmount)}
                           </div>

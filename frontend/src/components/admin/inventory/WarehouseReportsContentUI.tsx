@@ -147,6 +147,7 @@ export function WarehouseReportsContentUI() {
         totalElements={drilldown.totalElements}
         totalPages={drilldown.totalPages}
         orders={drilldown.orders}
+        orderSummary={drilldown.orderSummary}
         stocks={drilldown.stocks}
         transactions={drilldown.transactions}
         onPageChange={drilldown.handlePageChange}

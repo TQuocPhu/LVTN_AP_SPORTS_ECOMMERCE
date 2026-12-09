@@ -92,10 +92,10 @@ export function useAdminDashboard() {
       if (!dateIso) return;
       drilldown.openDrilldown({
         mode: 'ORDERS',
-        title: `Đơn Hàng Phát Sinh Doanh Thu — ${label || dateIso}`,
-        subtitle: `Các đơn hàng hợp lệ (không tính đơn hủy/hoàn/lỗi thanh toán) được đặt trong ngày ${dateIso}, khớp đúng mức tăng của đường tiến độ KPI`,
+        title: `Đơn Hàng Hoàn Tất Doanh Thu — ${label || dateIso}`,
+        subtitle: `Các đơn hàng đã giao / hoàn tất được đặt trong ngày ${dateIso}, khớp đúng mức tăng của đường tiến độ KPI`,
         specificDate: dateIso,
-        statusGroup: 'VALID',
+        statusGroup: 'COMPLETED',
       });
     },
     [drilldown]

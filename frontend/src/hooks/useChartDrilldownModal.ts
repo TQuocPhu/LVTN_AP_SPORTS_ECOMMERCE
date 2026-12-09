@@ -5,6 +5,7 @@ import { reportController } from '@/controllers/report-controller';
 import {
   ChartDrilldownRequest,
   ReportDrilldownOrder,
+  ReportDrilldownOrderSummary,
   WarehouseDrilldownStock,
   WarehouseDrilldownTransaction,
 } from '@/types/report';
@@ -25,6 +26,7 @@ export function useChartDrilldownModal() {
   const [totalPages, setTotalPages] = useState<number>(0);
 
   const [orders, setOrders] = useState<ReportDrilldownOrder[]>([]);
+  const [orderSummary, setOrderSummary] = useState<ReportDrilldownOrderSummary | null>(null);
   const [stocks, setStocks] = useState<WarehouseDrilldownStock[]>([]);
   const [transactions, setTransactions] = useState<WarehouseDrilldownTransaction[]>([]);
   const { isExporting, runExport } = useExcelExport();
@@ -69,12 +71,25 @@ export function useChartDrilldownModal() {
       setActiveRequest(req);
       setPage(0);
       setOrders([]);
+      setOrderSummary(null);
       setStocks([]);
       setTransactions([]);
       setTotalElements(0);
       setTotalPages(0);
       setIsOpen(true);
       fetchDrilldownPage(req, 0);
+      if (req.mode === 'ORDERS') {
+        reportController
+          .getDrilldownOrdersSummary(req)
+          .then((res) => {
+            if (res.data) {
+              setOrderSummary(res.data);
+            }
+          })
+          .catch(() => {
+            // Giữ fallback tóm tắt trang hiện tại nếu API tổng hợp tạm thời gián đoạn
+          });
+      }
     },
     [fetchDrilldownPage]
   );
@@ -103,32 +118,40 @@ export function useChartDrilldownModal() {
       if (activeRequest.mode === 'ORDERS') {
         const res = await reportController.getDrilldownOrders(activeRequest, 0, 5000);
         const rows = res.data?.content || [];
+        const hasItemFilter = Boolean(activeRequest.productId || activeRequest.categoryId);
+        const columns: any[] = [
+          { header: 'STT', key: 'stt', type: 'number', width: 8, valueGetter: (_r: unknown, i: number) => i + 1 },
+          { header: 'Mã đơn hàng', key: 'orderCode', type: 'text' },
+          { header: 'Ngày đặt', key: 'createdAt', type: 'datetime' },
+          { header: 'Khách hàng', key: 'customerName', type: 'text' },
+          { header: 'Số điện thoại', key: 'customerPhone', type: 'text' },
+          {
+            header: 'Sản phẩm & Biến thể',
+            key: 'itemsSummary',
+            type: 'text',
+            width: 44,
+            valueGetter: (o: ReportDrilldownOrder) =>
+              (o.items || [])
+                .map((it) => `${it.productName} [${it.variantLabel || 'Tiêu chuẩn'}] x${it.quantity}`)
+                .join('; '),
+          },
+          { header: 'Tổng SL đơn', key: 'totalQuantity', type: 'number' },
+          ...(hasItemFilter
+            ? [
+                { header: 'SL khớp lọc', key: 'matchedQuantity', type: 'number' },
+                { header: 'Doanh thu SP khớp lọc', key: 'matchedSubtotal', type: 'currency' },
+              ]
+            : []),
+          { header: 'Giá trị đơn (thực thu)', key: 'finalAmount', type: 'currency' },
+          { header: 'Thanh toán', key: 'paymentMethod', type: 'text' },
+          { header: 'Trạng thái', key: 'status', type: 'text' },
+        ];
         await downloadStyledExcelWorkbook(`Chi_Tiet_Bieu_Do_Don_Hang_${dateStr}.xlsx`, [
           {
             sheetName: 'Don hang chi tiet',
             title: activeRequest.title,
             filterSummary: activeRequest.subtitle,
-            columns: [
-              { header: 'STT', key: 'stt', type: 'number', width: 8, valueGetter: (_r, i) => i + 1 },
-              { header: 'Mã đơn hàng', key: 'orderCode', type: 'text' },
-              { header: 'Ngày đặt', key: 'createdAt', type: 'datetime' },
-              { header: 'Khách hàng', key: 'customerName', type: 'text' },
-              { header: 'Số điện thoại', key: 'customerPhone', type: 'text' },
-              {
-                header: 'Sản phẩm & Biến thể',
-                key: 'itemsSummary',
-                type: 'text',
-                width: 44,
-                valueGetter: (o: any) =>
-                  (o.items || [])
-                    .map((it: any) => `${it.productName} [${it.variantLabel || 'Tiêu chuẩn'}] x${it.quantity}`)
-                    .join('; '),
-              },
-              { header: 'Tổng SL', key: 'totalQuantity', type: 'number' },
-              { header: 'Giá trị đơn', key: 'finalAmount', type: 'currency' },
-              { header: 'Thanh toán', key: 'paymentMethod', type: 'text' },
-              { header: 'Trạng thái', key: 'status', type: 'text' },
-            ],
+            columns,
             rows,
           },
         ]);
@@ -195,6 +218,7 @@ export function useChartDrilldownModal() {
     totalElements,
     totalPages,
     orders,
+    orderSummary,
     stocks,
     transactions,
     openDrilldown,

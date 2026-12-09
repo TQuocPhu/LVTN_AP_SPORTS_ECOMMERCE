@@ -156,7 +156,19 @@ export interface ReportDrilldownOrder {
   finalAmount: number;
   processedByStaffName?: string | null;
   totalQuantity: number;
+  // Số lượng và doanh thu hàng hóa khớp trực tiếp với sản phẩm/danh mục đang lọc
+  matchedQuantity?: number;
+  matchedSubtotal?: number;
   items: DrilldownOrderItem[];
+}
+
+export interface ReportDrilldownOrderSummary {
+  totalOrders: number;
+  totalOrderQuantity: number;
+  totalOrderAmount: number;
+  matchedItemQuantity: number;
+  matchedItemRevenue: number;
+  itemFiltered: boolean;
 }
 
 export interface WarehouseDrilldownStock {

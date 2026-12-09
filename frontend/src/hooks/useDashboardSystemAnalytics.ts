@@ -16,8 +16,10 @@ export function useDashboardSystemAnalytics(monthlyWeeklyRevenues: MonthlyWeekly
   const [hoveredStaffStatus, setHoveredStaffStatus] = useState<StaffOrderStatusShare | null>(null);
 
   const compareOptions = monthlyWeeklyRevenues.length > 1 ? monthlyWeeklyRevenues.slice(1) : [];
+  // Khởi tạo rỗng để khi dữ liệu từ API tải xong sẽ luôn tự chọn compareOptions[0] (tháng liền trước tháng hiện tại)
+  // thay vì gán cứng mốc tháng cũ trong mã nguồn.
   const [selectedCompareMonthKey, setSelectedCompareMonthKey] = useState<string>(
-    compareOptions[0]?.monthKey || '2026-09'
+    compareOptions[0]?.monthKey || ''
   );
 
   useEffect(() => {
