@@ -3,6 +3,7 @@ package com.web.ap_sports.controller.admin;
 import com.web.ap_sports.dto.response.ApiResponse;
 import com.web.ap_sports.dto.response.customer.UserResponse;
 import com.web.ap_sports.dto.response.report.ReportDrilldownOrderResponse;
+import com.web.ap_sports.dto.response.report.ReportDrilldownOrderSummaryResponse;
 import com.web.ap_sports.dto.response.report.RevenueOverviewReportResponse;
 import com.web.ap_sports.dto.response.report.StaffPerformanceReportResponse;
 import com.web.ap_sports.dto.response.report.TopMerchandiseReportResponse;
@@ -126,33 +127,12 @@ public class AdminReportController {
             @RequestParam(required = false, defaultValue = "10") int size,
             Authentication authentication
     ) {
-        LocalDateTime from;
-        LocalDateTime to;
-        if (specificDate != null) {
-            from = specificDate.atStartOfDay();
-            to = specificDate.atTime(23, 59, 59, 999_999_999);
-        } else if ("ALL_TIME".equalsIgnoreCase(timeRange)) {
-            from = null;
-            to = null;
-        } else {
-            LocalDateTime[] range = ReportDateUtil.parseDateRange(timeRange, startDate, endDate);
-            from = range[0];
-            to = range[1];
-        }
-
-        Long enforcedStaffId = null;
-        if (authentication != null) {
-            User currentUser = userRepository.findByEmail(authentication.getName()).orElse(null);
-            if (currentUser != null && currentUser.getRole() != null
-                    && "STAFF".equalsIgnoreCase(currentUser.getRole().getName())
-                    && productId == null && categoryId == null) {
-                enforcedStaffId = currentUser.getId();
-            }
-        }
+        LocalDateTime[] range = resolveDrilldownRange(timeRange, startDate, endDate, specificDate);
+        Long enforcedStaffId = resolveEnforcedStaffId(authentication, productId, categoryId);
 
         Page<ReportDrilldownOrderResponse> res = adminReportService.getDrilldownOrders(
-                from,
-                to,
+                range[0],
+                range[1],
                 statusGroup,
                 paymentMethod,
                 productId,
@@ -161,6 +141,71 @@ public class AdminReportController {
                 PageRequest.of(Math.max(0, page), Math.max(1, size))
         );
         return ResponseEntity.ok(ApiResponse.success("Lấy bảng chi tiết đơn hàng thành công!", res));
+    }
+
+    /**
+     * API Tổng hợp số liệu trên TOÀN BỘ tập đơn hàng khớp bộ lọc drill-down (không phân trang),
+     * đảm bảo thanh tóm tắt trong Modal khớp 100% với biểu đồ Dashboard & Báo cáo.
+     * Bảo mật: Áp dụng cùng @PreAuthorize('ADMIN','STAFF') và ép staffId cho STAFF.
+     */
+    @GetMapping("/drilldown-orders/summary")
+    @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
+    public ResponseEntity<ApiResponse<ReportDrilldownOrderSummaryResponse>> getDrilldownOrdersSummary(
+            @RequestParam(required = false, defaultValue = "LAST_30_DAYS") String timeRange,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate specificDate,
+            @RequestParam(required = false, defaultValue = "ALL") String statusGroup,
+            @RequestParam(required = false, defaultValue = "ALL") String paymentMethod,
+            @RequestParam(required = false) Long productId,
+            @RequestParam(required = false) Long categoryId,
+            Authentication authentication
+    ) {
+        LocalDateTime[] range = resolveDrilldownRange(timeRange, startDate, endDate, specificDate);
+        Long enforcedStaffId = resolveEnforcedStaffId(authentication, productId, categoryId);
+
+        ReportDrilldownOrderSummaryResponse summary = adminReportService.getDrilldownOrdersSummary(
+                range[0],
+                range[1],
+                statusGroup,
+                paymentMethod,
+                productId,
+                categoryId,
+                enforcedStaffId
+        );
+        return ResponseEntity.ok(ApiResponse.success("Lấy tổng hợp bảng chi tiết đơn hàng thành công!", summary));
+    }
+
+    /**
+     * Helper dùng chung phân giải khoảng thời gian drill-down.
+     */
+    private LocalDateTime[] resolveDrilldownRange(String timeRange, LocalDate startDate, LocalDate endDate, LocalDate specificDate) {
+        if (specificDate != null) {
+            return new LocalDateTime[]{
+                    specificDate.atStartOfDay(),
+                    specificDate.atTime(23, 59, 59, 999_999_999)
+            };
+        }
+        if ("ALL_TIME".equalsIgnoreCase(timeRange)) {
+            return new LocalDateTime[]{null, null};
+        }
+        return ReportDateUtil.parseDateRange(timeRange, startDate, endDate);
+    }
+
+    /**
+     * Helper dùng chung khóa staffId khi nhân viên bán hàng (STAFF) truy xuất drill-down không theo SP/Danh mục.
+     */
+    private Long resolveEnforcedStaffId(Authentication authentication, Long productId, Long categoryId) {
+        if (authentication == null) {
+            return null;
+        }
+        User currentUser = userRepository.findByEmail(authentication.getName()).orElse(null);
+        if (currentUser != null && currentUser.getRole() != null
+                && "STAFF".equalsIgnoreCase(currentUser.getRole().getName())
+                && productId == null && categoryId == null) {
+            return currentUser.getId();
+        }
+        return null;
     }
 
     /**

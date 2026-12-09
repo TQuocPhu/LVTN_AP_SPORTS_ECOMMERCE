@@ -442,43 +442,52 @@ public class AdminDashboardServiceImpl implements AdminDashboardService {
                 .dailyPacingPoints(pacingPoints)
                 .build());
 
-        // 2. PHỄU MUA HÀNG VẬN HÀNH THỰC TẾ (100% DỮ LIỆU THẬT TỪ DATABASE)
+        // 2. PHỄU MUA HÀNG VẬN HÀNH THỰC TẾ (100% DỮ LIỆU THẬT TỪ DATABASE, KHỚP BỘ LỌC DRILL-DOWN MODAL)
         long cartItemsTotal = cartItemRepository.count();
-        long placedOrdersTotal = allOrders.size();
-        long shippingOrdersTotal = 0;
-        long completedOrdersTotal = 0;
+        long allOrdersTotal = allOrders.size();
+        long placedOrdersCount = 0;    // pending + confirmed (khớp PLACED)
+        long shippingOrdersTotal = 0;  // processing + shipped + shipping (khớp SHIPPING_FUNNEL)
+        long completedOrdersTotal = 0; // delivered + completed (khớp COMPLETED)
+        long cancelledOrdersCount = 0;
+        long returnedOrdersCount = 0;
 
         for (Order o : allOrders) {
             OrderStatus st = o.getStatus();
-            if (st == OrderStatus.shipping || st == OrderStatus.shipped || st == OrderStatus.delivered || st == OrderStatus.completed) {
+            if (st == OrderStatus.pending || st == OrderStatus.confirmed) {
+                placedOrdersCount++;
+            } else if (st == OrderStatus.processing || st == OrderStatus.shipped || st == OrderStatus.shipping) {
                 shippingOrdersTotal++;
-            }
-            if (st == OrderStatus.delivered || st == OrderStatus.completed) {
+            } else if (st == OrderStatus.delivered || st == OrderStatus.completed) {
                 completedOrdersTotal++;
+            } else if (st == OrderStatus.cancelled || st == OrderStatus.payment_failed) {
+                cancelledOrdersCount++;
+            } else if (st == OrderStatus.returned) {
+                returnedOrdersCount++;
             }
         }
 
-        // Tính tỷ lệ rớt hoàn toàn theo số liệu thực tế
-        long cartBase = Math.max(cartItemsTotal, placedOrdersTotal);
-        double cartToOrderDrop = cartBase > 0 && cartBase >= placedOrdersTotal
-                ? BigDecimal.valueOf((double) (cartBase - placedOrdersTotal) * 100 / cartBase).setScale(1, RoundingMode.HALF_UP).doubleValue()
+        // Tính tỷ lệ chuyển đổi và rơi rụng thực tế dựa trên tổng số đơn phát sinh
+        long cartBase = Math.max(cartItemsTotal, allOrdersTotal);
+        double cartToOrderDrop = cartBase > 0 && cartBase >= allOrdersTotal
+                ? BigDecimal.valueOf((double) (cartBase - allOrdersTotal) * 100 / cartBase).setScale(1, RoundingMode.HALF_UP).doubleValue()
                 : 0.0;
 
-        double orderToShipDrop = placedOrdersTotal > 0 && placedOrdersTotal >= shippingOrdersTotal
-                ? BigDecimal.valueOf((double) (placedOrdersTotal - shippingOrdersTotal) * 100 / placedOrdersTotal).setScale(1, RoundingMode.HALF_UP).doubleValue()
+        double orderToShipDrop = allOrdersTotal > 0
+                ? BigDecimal.valueOf((double) cancelledOrdersCount * 100 / allOrdersTotal).setScale(1, RoundingMode.HALF_UP).doubleValue()
                 : 0.0;
 
-        double shipToCompleteDrop = shippingOrdersTotal > 0 && shippingOrdersTotal >= completedOrdersTotal
-                ? BigDecimal.valueOf((double) (shippingOrdersTotal - completedOrdersTotal) * 100 / shippingOrdersTotal).setScale(1, RoundingMode.HALF_UP).doubleValue()
+        long reachedDeliveryStage = shippingOrdersTotal + completedOrdersTotal + returnedOrdersCount;
+        double shipToCompleteDrop = reachedDeliveryStage > 0
+                ? BigDecimal.valueOf((double) returnedOrdersCount * 100 / reachedDeliveryStage).setScale(1, RoundingMode.HALF_UP).doubleValue()
                 : 0.0;
 
         double overallConversion = cartBase > 0
                 ? BigDecimal.valueOf((double) completedOrdersTotal * 100 / cartBase).setScale(1, RoundingMode.HALF_UP).doubleValue()
-                : (placedOrdersTotal > 0 ? BigDecimal.valueOf((double) completedOrdersTotal * 100 / placedOrdersTotal).setScale(1, RoundingMode.HALF_UP).doubleValue() : 0.0);
+                : (allOrdersTotal > 0 ? BigDecimal.valueOf((double) completedOrdersTotal * 100 / allOrdersTotal).setScale(1, RoundingMode.HALF_UP).doubleValue() : 0.0);
 
         responseBuilder.salesFunnel(SalesFunnelDto.builder()
                 .cartItemsCount(cartBase)
-                .placedOrdersCount(placedOrdersTotal)
+                .placedOrdersCount(placedOrdersCount)
                 .shippingOrdersCount(shippingOrdersTotal)
                 .completedOrdersCount(completedOrdersTotal)
                 .cartToOrderDropRate(cartToOrderDrop)
@@ -659,8 +668,9 @@ public class AdminDashboardServiceImpl implements AdminDashboardService {
 
             for (Order o : allOrders) {
                 OrderStatus st = o.getStatus();
-                boolean isCancelled = (st == OrderStatus.cancelled || st == OrderStatus.returned || st == OrderStatus.payment_failed);
-                if (isCancelled || o.getCreatedAt() == null) continue;
+                // Chỉ tính doanh thu từ các đơn đã giao thành công / hoàn tất để khớp 100% bảng drill-down và báo cáo doanh thu
+                boolean isDelivered = (st == OrderStatus.delivered || st == OrderStatus.completed);
+                if (!isDelivered || o.getCreatedAt() == null) continue;
 
                 long amt = o.getFinalAmount() != null ? o.getFinalAmount().longValue() : 0;
                 String mKey = o.getCreatedAt().format(MONTH_KEY_FMT);

@@ -45,6 +45,13 @@ public class ReportDrilldownOrderResponse {
     // Tổng số lượng sản phẩm trong đơn
     private int totalQuantity;
 
+    /**
+     * Số lượng và doanh thu hàng hóa (price * quantity) của riêng các mặt hàng khớp bộ lọc (productId / categoryId) trong đơn.
+     * Khi không lọc theo sản phẩm hoặc danh mục, mặc định bằng totalQuantity và finalAmount.
+     */
+    private int matchedQuantity;
+    private BigDecimal matchedSubtotal;
+
     // Danh sách chi tiết các mặt hàng & biến thể đã mua trong đơn
     private List<DrilldownOrderItemDto> items;
 

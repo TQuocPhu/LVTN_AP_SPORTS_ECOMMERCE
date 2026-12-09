@@ -620,7 +620,203 @@ public class AdminReportServiceImpl implements AdminReportService {
 
         List<OrderStatus> targetStatuses = resolveTargetStatuses(statusGroup);
 
-        Specification<Order> spec = (root, query, cb) -> {
+        Specification<Order> spec = buildDrilldownOrderSpecification(
+                fromDate,
+                toDate,
+                targetStatuses,
+                paymentMethod,
+                productId,
+                expandedCategoryIds,
+                staffId
+        );
+
+        Pageable sortedPageable = PageRequest.of(
+                Math.max(0, pageable.getPageNumber()),
+                Math.max(1, pageable.getPageSize()),
+                Sort.by(Sort.Direction.DESC, "createdAt")
+        );
+
+        Page<Order> orderPage = orderRepository.findAll(spec, sortedPageable);
+        List<Order> orders = orderPage.getContent();
+        if (orders.isEmpty()) {
+            return new PageImpl<>(Collections.emptyList(), sortedPageable, orderPage.getTotalElements());
+        }
+
+        // Batch Fetch toàn bộ OrderItem & Payment cho trang đơn hàng hiện tại để triệt tiêu 100% N+1 query
+        List<Long> orderIds = orders.stream().map(Order::getId).collect(Collectors.toList());
+        Map<Long, List<OrderItem>> itemsByOrderId = orderItemRepository.findByOrderIdInWithDetails(orderIds)
+                .stream()
+                .collect(Collectors.groupingBy(oi -> oi.getOrder().getId()));
+
+        Map<Long, Payment> paymentByOrderId = paymentRepository.findByOrderIdIn(orderIds)
+                .stream()
+                .filter(p -> p.getOrder() != null && p.getOrder().getId() != null)
+                .collect(Collectors.toMap(p -> p.getOrder().getId(), p -> p, (a, b) -> a));
+
+        boolean hasItemFilter = productId != null || !expandedCategoryIds.isEmpty();
+
+        List<ReportDrilldownOrderResponse> dtos = new ArrayList<>();
+        for (Order o : orders) {
+            List<OrderItem> oItems = itemsByOrderId.getOrDefault(o.getId(), Collections.emptyList());
+            Payment payment = paymentByOrderId.get(o.getId());
+
+            String payMethodStr = (payment != null && payment.getPaymentMethod() == Payment.PaymentMethod.vnpay)
+                    ? "VNPAY"
+                    : "COD";
+            String payStatusStr = (payment != null && payment.getStatus() != null)
+                    ? payment.getStatus().name()
+                    : "pending";
+
+            String custName = (o.getShippingAddress() != null && StringUtils.hasText(o.getShippingAddress().getFullName()))
+                    ? o.getShippingAddress().getFullName()
+                    : (o.getUser() != null ? o.getUser().getName() : "Khách hàng");
+            String custPhone = (o.getShippingAddress() != null && StringUtils.hasText(o.getShippingAddress().getPhone()))
+                    ? o.getShippingAddress().getPhone()
+                    : (o.getUser() != null ? o.getUser().getPhoneNumber() : "");
+            String custEmail = o.getUser() != null ? o.getUser().getEmail() : "";
+            String staffName = o.getProcessedByStaff() != null ? o.getProcessedByStaff().getName() : null;
+
+            int totalQty = 0;
+            int matchedQty = 0;
+            BigDecimal matchedSubtotal = BigDecimal.ZERO;
+            List<ReportDrilldownOrderResponse.DrilldownOrderItemDto> itemDtos = new ArrayList<>();
+            for (OrderItem oi : oItems) {
+                int qty = oi.getQuantity() != null ? oi.getQuantity() : 0;
+                totalQty += qty;
+                BigDecimal unitPrice = oi.getPrice() != null ? oi.getPrice() : BigDecimal.ZERO;
+                BigDecimal subtotal = unitPrice.multiply(BigDecimal.valueOf(qty));
+
+                Long itemProdId = oi.getProduct() != null ? oi.getProduct().getId() : null;
+                boolean matched = isOrderItemMatched(oi, productId, expandedCategoryIds);
+                if (matched) {
+                    matchedQty += qty;
+                    matchedSubtotal = matchedSubtotal.add(subtotal);
+                }
+
+                itemDtos.add(ReportDrilldownOrderResponse.DrilldownOrderItemDto.builder()
+                        .productId(itemProdId)
+                        .productName(oi.getProduct() != null ? oi.getProduct().getName() : "Sản phẩm")
+                        .sku(oi.getVariant() != null ? oi.getVariant().getSku() : "")
+                        .variantLabel(formatCleanVariantLabel(oi.getVariant()))
+                        .quantity(qty)
+                        .unitPrice(unitPrice)
+                        .subtotal(subtotal)
+                        .matchedFilter(matched)
+                        .build());
+            }
+
+            BigDecimal orderFinalAmount = o.getFinalAmount() != null ? o.getFinalAmount() : BigDecimal.ZERO;
+
+            dtos.add(ReportDrilldownOrderResponse.builder()
+                    .orderId(o.getId())
+                    .orderCode(o.getOrderCode())
+                    .createdAt(o.getCreatedAt())
+                    .customerName(custName)
+                    .customerPhone(custPhone)
+                    .customerEmail(custEmail)
+                    .status(o.getStatus() != null ? o.getStatus().getValue() : "pending")
+                    .paymentMethod(payMethodStr)
+                    .paymentStatus(payStatusStr)
+                    .totalPrice(o.getTotalPrice() != null ? o.getTotalPrice() : BigDecimal.ZERO)
+                    .shippingFee(o.getShippingFee() != null ? o.getShippingFee() : BigDecimal.ZERO)
+                    .discountAmount(o.getDiscountAmount() != null ? o.getDiscountAmount() : BigDecimal.ZERO)
+                    .finalAmount(orderFinalAmount)
+                    .processedByStaffName(staffName)
+                    .totalQuantity(totalQty)
+                    .matchedQuantity(hasItemFilter ? matchedQty : totalQty)
+                    .matchedSubtotal(hasItemFilter ? matchedSubtotal : orderFinalAmount)
+                    .items(itemDtos)
+                    .build());
+        }
+
+        return new PageImpl<>(dtos, sortedPageable, orderPage.getTotalElements());
+    }
+
+    @Override
+    public ReportDrilldownOrderSummaryResponse getDrilldownOrdersSummary(
+            LocalDateTime fromDate,
+            LocalDateTime toDate,
+            String statusGroup,
+            String paymentMethod,
+            Long productId,
+            Long categoryId,
+            Long staffId
+    ) {
+        Set<Long> expandedCategoryIds = categoryId != null
+                ? expandCategoryHierarchy(categoryId)
+                : Collections.emptySet();
+        List<OrderStatus> targetStatuses = resolveTargetStatuses(statusGroup);
+        boolean hasItemFilter = productId != null || !expandedCategoryIds.isEmpty();
+
+        Specification<Order> spec = buildDrilldownOrderSpecification(
+                fromDate,
+                toDate,
+                targetStatuses,
+                paymentMethod,
+                productId,
+                expandedCategoryIds,
+                staffId
+        );
+
+        List<Order> matchedOrders = orderRepository.findAll(spec);
+        if (matchedOrders.isEmpty()) {
+            return ReportDrilldownOrderSummaryResponse.builder()
+                    .totalOrders(0L)
+                    .totalOrderQuantity(0L)
+                    .totalOrderAmount(BigDecimal.ZERO)
+                    .matchedItemQuantity(0L)
+                    .matchedItemRevenue(BigDecimal.ZERO)
+                    .itemFiltered(hasItemFilter)
+                    .build();
+        }
+
+        List<Long> orderIds = matchedOrders.stream().map(Order::getId).collect(Collectors.toList());
+        Map<Long, List<OrderItem>> itemsByOrderId = orderItemRepository.findByOrderIdInWithDetails(orderIds)
+                .stream()
+                .collect(Collectors.groupingBy(oi -> oi.getOrder().getId()));
+
+        long totalQty = 0L;
+        BigDecimal totalAmount = BigDecimal.ZERO;
+        long matchedItemQty = 0L;
+        BigDecimal matchedItemRev = BigDecimal.ZERO;
+
+        for (Order o : matchedOrders) {
+            totalAmount = totalAmount.add(o.getFinalAmount() != null ? o.getFinalAmount() : BigDecimal.ZERO);
+            List<OrderItem> oItems = itemsByOrderId.getOrDefault(o.getId(), Collections.emptyList());
+            for (OrderItem oi : oItems) {
+                int qty = oi.getQuantity() != null ? oi.getQuantity() : 0;
+                totalQty += qty;
+                if (hasItemFilter && isOrderItemMatched(oi, productId, expandedCategoryIds)) {
+                    BigDecimal unitPrice = oi.getPrice() != null ? oi.getPrice() : BigDecimal.ZERO;
+                    matchedItemQty += qty;
+                    matchedItemRev = matchedItemRev.add(unitPrice.multiply(BigDecimal.valueOf(qty)));
+                }
+            }
+        }
+
+        return ReportDrilldownOrderSummaryResponse.builder()
+                .totalOrders(matchedOrders.size())
+                .totalOrderQuantity(totalQty)
+                .totalOrderAmount(totalAmount)
+                .matchedItemQuantity(hasItemFilter ? matchedItemQty : totalQty)
+                .matchedItemRevenue(hasItemFilter ? matchedItemRev : totalAmount)
+                .itemFiltered(hasItemFilter)
+                .build();
+    }
+
+    /**
+     * Xây dựng JPA Specification dùng chung cho cả danh sách phân trang lẫn API tổng hợp toàn kỳ drill-down.
+     */
+    private Specification<Order> buildDrilldownOrderSpecification(
+            LocalDateTime fromDate,
+            LocalDateTime toDate,
+            List<OrderStatus> targetStatuses,
+            String paymentMethod,
+            Long productId,
+            Set<Long> expandedCategoryIds,
+            Long staffId
+    ) {
+        return (root, query, cb) -> {
             if (query != null) {
                 query.distinct(true);
             }
@@ -654,7 +850,7 @@ public class AdminReportServiceImpl implements AdminReportService {
                 }
             }
 
-            // Lọc các đơn hàng có chứa sản phẩm cụ thể (khi click Top Sản Phẩm / Top 10 Bóng Đá)
+            // Lọc các đơn hàng có chứa sản phẩm cụ thể (khi click Top Sản Phẩm / Top 5 Bóng Đá)
             if (productId != null) {
                 Subquery<Long> prodSubquery = query.subquery(Long.class);
                 Root<OrderItem> oiRoot = prodSubquery.from(OrderItem.class);
@@ -664,7 +860,7 @@ public class AdminReportServiceImpl implements AdminReportService {
             }
 
             // Lọc các đơn hàng có chứa sản phẩm thuộc danh mục cụ thể + danh mục con/cháu
-            if (!expandedCategoryIds.isEmpty()) {
+            if (expandedCategoryIds != null && !expandedCategoryIds.isEmpty()) {
                 Subquery<Long> catSubquery = query.subquery(Long.class);
                 Root<OrderItem> oiRoot = catSubquery.from(OrderItem.class);
                 Join<OrderItem, Product> pJoin = oiRoot.join("product", JoinType.INNER);
@@ -679,109 +875,31 @@ public class AdminReportServiceImpl implements AdminReportService {
 
             return cb.and(predicates.toArray(new Predicate[0]));
         };
+    }
 
-        Pageable sortedPageable = PageRequest.of(
-                Math.max(0, pageable.getPageNumber()),
-                Math.max(1, pageable.getPageSize()),
-                Sort.by(Sort.Direction.DESC, "createdAt")
-        );
-
-        Page<Order> orderPage = orderRepository.findAll(spec, sortedPageable);
-        List<Order> orders = orderPage.getContent();
-        if (orders.isEmpty()) {
-            return new PageImpl<>(Collections.emptyList(), sortedPageable, orderPage.getTotalElements());
+    /**
+     * Kiểm tra một dòng mặt hàng trong đơn có khớp với productId hoặc danh mục đang lọc hay không.
+     */
+    private boolean isOrderItemMatched(OrderItem oi, Long productId, Set<Long> expandedCategoryIds) {
+        if (oi == null || oi.getProduct() == null) {
+            return false;
         }
-
-        // Batch Fetch toàn bộ OrderItem & Payment cho trang đơn hàng hiện tại để triệt tiêu 100% N+1 query
-        List<Long> orderIds = orders.stream().map(Order::getId).collect(Collectors.toList());
-        Map<Long, List<OrderItem>> itemsByOrderId = orderItemRepository.findByOrderIdInWithDetails(orderIds)
-                .stream()
-                .collect(Collectors.groupingBy(oi -> oi.getOrder().getId()));
-
-        Map<Long, Payment> paymentByOrderId = paymentRepository.findByOrderIdIn(orderIds)
-                .stream()
-                .filter(p -> p.getOrder() != null && p.getOrder().getId() != null)
-                .collect(Collectors.toMap(p -> p.getOrder().getId(), p -> p, (a, b) -> a));
-
-        List<ReportDrilldownOrderResponse> dtos = new ArrayList<>();
-        for (Order o : orders) {
-            List<OrderItem> oItems = itemsByOrderId.getOrDefault(o.getId(), Collections.emptyList());
-            Payment payment = paymentByOrderId.get(o.getId());
-
-            String payMethodStr = (payment != null && payment.getPaymentMethod() == Payment.PaymentMethod.vnpay)
-                    ? "VNPAY"
-                    : "COD";
-            String payStatusStr = (payment != null && payment.getStatus() != null)
-                    ? payment.getStatus().name()
-                    : "pending";
-
-            String custName = (o.getShippingAddress() != null && StringUtils.hasText(o.getShippingAddress().getFullName()))
-                    ? o.getShippingAddress().getFullName()
-                    : (o.getUser() != null ? o.getUser().getName() : "Khách hàng");
-            String custPhone = (o.getShippingAddress() != null && StringUtils.hasText(o.getShippingAddress().getPhone()))
-                    ? o.getShippingAddress().getPhone()
-                    : (o.getUser() != null ? o.getUser().getPhoneNumber() : "");
-            String custEmail = o.getUser() != null ? o.getUser().getEmail() : "";
-            String staffName = o.getProcessedByStaff() != null ? o.getProcessedByStaff().getName() : null;
-
-            int totalQty = 0;
-            List<ReportDrilldownOrderResponse.DrilldownOrderItemDto> itemDtos = new ArrayList<>();
-            for (OrderItem oi : oItems) {
-                int qty = oi.getQuantity() != null ? oi.getQuantity() : 0;
-                totalQty += qty;
-                BigDecimal unitPrice = oi.getPrice() != null ? oi.getPrice() : BigDecimal.ZERO;
-                BigDecimal subtotal = unitPrice.multiply(BigDecimal.valueOf(qty));
-
-                Long itemProdId = oi.getProduct() != null ? oi.getProduct().getId() : null;
-                boolean catMatched = false;
-                if (!expandedCategoryIds.isEmpty() && oi.getProduct() != null) {
-                    if (oi.getProduct().getCategories() != null) {
-                        for (Category c : oi.getProduct().getCategories()) {
-                            if (c != null && expandedCategoryIds.contains(c.getId())) {
-                                catMatched = true;
-                                break;
-                            }
-                        }
-                    }
-                    if (!catMatched && oi.getProduct().getCategory() != null) {
-                        catMatched = expandedCategoryIds.contains(oi.getProduct().getCategory().getId());
-                    }
+        Long itemProdId = oi.getProduct().getId();
+        if (productId != null && productId.equals(itemProdId)) {
+            return true;
+        }
+        if (expandedCategoryIds == null || expandedCategoryIds.isEmpty()) {
+            return false;
+        }
+        if (oi.getProduct().getCategories() != null) {
+            for (Category c : oi.getProduct().getCategories()) {
+                if (c != null && expandedCategoryIds.contains(c.getId())) {
+                    return true;
                 }
-                boolean matched = (productId != null && productId.equals(itemProdId)) || catMatched;
-
-                itemDtos.add(ReportDrilldownOrderResponse.DrilldownOrderItemDto.builder()
-                        .productId(itemProdId)
-                        .productName(oi.getProduct() != null ? oi.getProduct().getName() : "Sản phẩm")
-                        .sku(oi.getVariant() != null ? oi.getVariant().getSku() : "")
-                        .variantLabel(formatCleanVariantLabel(oi.getVariant()))
-                        .quantity(qty)
-                        .unitPrice(unitPrice)
-                        .subtotal(subtotal)
-                        .matchedFilter(matched)
-                        .build());
             }
-
-            dtos.add(ReportDrilldownOrderResponse.builder()
-                    .orderId(o.getId())
-                    .orderCode(o.getOrderCode())
-                    .createdAt(o.getCreatedAt())
-                    .customerName(custName)
-                    .customerPhone(custPhone)
-                    .customerEmail(custEmail)
-                    .status(o.getStatus() != null ? o.getStatus().getValue() : "pending")
-                    .paymentMethod(payMethodStr)
-                    .paymentStatus(payStatusStr)
-                    .totalPrice(o.getTotalPrice() != null ? o.getTotalPrice() : BigDecimal.ZERO)
-                    .shippingFee(o.getShippingFee() != null ? o.getShippingFee() : BigDecimal.ZERO)
-                    .discountAmount(o.getDiscountAmount() != null ? o.getDiscountAmount() : BigDecimal.ZERO)
-                    .finalAmount(o.getFinalAmount() != null ? o.getFinalAmount() : BigDecimal.ZERO)
-                    .processedByStaffName(staffName)
-                    .totalQuantity(totalQty)
-                    .items(itemDtos)
-                    .build());
         }
-
-        return new PageImpl<>(dtos, sortedPageable, orderPage.getTotalElements());
+        return oi.getProduct().getCategory() != null
+                && expandedCategoryIds.contains(oi.getProduct().getCategory().getId());
     }
 
     @Override
@@ -897,19 +1015,27 @@ public class AdminReportServiceImpl implements AdminReportService {
                 Sort.by(Sort.Direction.DESC, "createdAt")
         );
 
-        Page<InventoryTransaction> txPage = inventoryTransactionRepository.searchTransactions(
-                type,
-                null,
-                keyword,
-                fromDate,
-                toDate,
-                sortedPageable
-        );
-
-        final boolean filterManualOnly = "MANUAL_EXPORT".equalsIgnoreCase(txFilter != null ? txFilter.trim() : "");
+        boolean isManualExport = "MANUAL_EXPORT".equalsIgnoreCase(txFilter != null ? txFilter.trim() : "");
+        Page<InventoryTransaction> txPage = isManualExport
+                ? inventoryTransactionRepository.searchTransactionsExcludingPrefix(
+                        type,
+                        null,
+                        keyword,
+                        "PXK-DH-",
+                        fromDate,
+                        toDate,
+                        sortedPageable
+                )
+                : inventoryTransactionRepository.searchTransactions(
+                        type,
+                        null,
+                        keyword,
+                        fromDate,
+                        toDate,
+                        sortedPageable
+                );
 
         List<WarehouseDrilldownTransactionResponse> dtos = txPage.getContent().stream()
-                .filter(tx -> !filterManualOnly || (tx.getCode() == null || !tx.getCode().startsWith("PXK-DH-")))
                 .map(tx -> {
                     ProductVariant v = tx.getVariant();
                     int qty = tx.getQuantity() != null ? tx.getQuantity() : 0;
@@ -968,11 +1094,20 @@ public class AdminReportServiceImpl implements AdminReportService {
                 }
                 // Hỗ trợ ánh xạ nhãn tiếng Việt từ biểu đồ tròn Trạng thái đơn phụ trách trên Dashboard
                 String lowerVi = statusGroup.trim().toLowerCase();
+                if (lowerVi.contains("đang giao hàng ghn")) {
+                    return List.of(OrderStatus.shipped, OrderStatus.shipping);
+                }
+                if (lowerVi.contains("đang xử lý") || lowerVi.contains("chờ đóng gói")) {
+                    return List.of(OrderStatus.confirmed, OrderStatus.processing);
+                }
                 if (lowerVi.contains("hoàn tất") || lowerVi.contains("thành công") || lowerVi.contains("đã giao")) {
                     return List.of(OrderStatus.delivered, OrderStatus.completed);
                 }
                 if (lowerVi.contains("đang giao") || lowerVi.contains("vận chuyển") || lowerVi.contains("đóng gói")) {
                     return List.of(OrderStatus.processing, OrderStatus.shipped, OrderStatus.shipping);
+                }
+                if (lowerVi.contains("thất bại") || (lowerVi.contains("hủy") && lowerVi.contains("lỗi"))) {
+                    return List.of(OrderStatus.cancelled, OrderStatus.returned, OrderStatus.payment_failed);
                 }
                 if (lowerVi.contains("chờ")) {
                     return List.of(OrderStatus.pending);

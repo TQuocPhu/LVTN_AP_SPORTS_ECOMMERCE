@@ -2,6 +2,7 @@ package com.web.ap_sports.service.admin;
 
 import com.web.ap_sports.dto.response.customer.UserResponse;
 import com.web.ap_sports.dto.response.report.ReportDrilldownOrderResponse;
+import com.web.ap_sports.dto.response.report.ReportDrilldownOrderSummaryResponse;
 import com.web.ap_sports.dto.response.report.RevenueOverviewReportResponse;
 import com.web.ap_sports.dto.response.report.StaffPerformanceReportResponse;
 import com.web.ap_sports.dto.response.report.TopMerchandiseReportResponse;
@@ -37,6 +38,20 @@ public interface AdminReportService {
             Long categoryId,
             Long staffId,
             Pageable pageable
+    );
+
+    /**
+     * Tính tổng hợp số liệu trên TOÀN BỘ đơn hàng khớp bộ lọc drill-down (không phân trang),
+     * đảm bảo số liệu thanh tóm tắt trong Modal khớp tuyệt đối với biểu đồ.
+     */
+    ReportDrilldownOrderSummaryResponse getDrilldownOrdersSummary(
+            LocalDateTime fromDate,
+            LocalDateTime toDate,
+            String statusGroup,
+            String paymentMethod,
+            Long productId,
+            Long categoryId,
+            Long staffId
     );
 
     /**
