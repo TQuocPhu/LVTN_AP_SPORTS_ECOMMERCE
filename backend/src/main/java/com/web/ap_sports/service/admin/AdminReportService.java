@@ -41,6 +41,25 @@ public interface AdminReportService {
     );
 
     /**
+     * Phiên bản mở rộng của getDrilldownOrders hỗ trợ lọc thêm theo mã giảm giá (couponId, couponScope, couponType).
+     */
+    default Page<ReportDrilldownOrderResponse> getDrilldownOrders(
+            LocalDateTime fromDate,
+            LocalDateTime toDate,
+            String statusGroup,
+            String paymentMethod,
+            Long productId,
+            Long categoryId,
+            Long staffId,
+            Long couponId,
+            String couponScope,
+            String couponType,
+            Pageable pageable
+    ) {
+        return getDrilldownOrders(fromDate, toDate, statusGroup, paymentMethod, productId, categoryId, staffId, pageable);
+    }
+
+    /**
      * Tính tổng hợp số liệu trên TOÀN BỘ đơn hàng khớp bộ lọc drill-down (không phân trang),
      * đảm bảo số liệu thanh tóm tắt trong Modal khớp tuyệt đối với biểu đồ.
      */
@@ -53,6 +72,24 @@ public interface AdminReportService {
             Long categoryId,
             Long staffId
     );
+
+    /**
+     * Phiên bản mở rộng của getDrilldownOrdersSummary hỗ trợ lọc thêm theo mã giảm giá (couponId, couponScope, couponType).
+     */
+    default ReportDrilldownOrderSummaryResponse getDrilldownOrdersSummary(
+            LocalDateTime fromDate,
+            LocalDateTime toDate,
+            String statusGroup,
+            String paymentMethod,
+            Long productId,
+            Long categoryId,
+            Long staffId,
+            Long couponId,
+            String couponScope,
+            String couponType
+    ) {
+        return getDrilldownOrdersSummary(fromDate, toDate, statusGroup, paymentMethod, productId, categoryId, staffId);
+    }
 
     /**
      * Truy vấn phân trang danh sách biến thể tồn kho SKU khi người dùng click vào biểu đồ Tồn kho hoặc Cơ cấu Danh mục.

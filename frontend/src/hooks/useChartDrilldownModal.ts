@@ -142,6 +142,7 @@ export function useChartDrilldownModal() {
                 { header: 'Doanh thu SP khớp lọc', key: 'matchedSubtotal', type: 'currency' },
               ]
             : []),
+          { header: 'Giảm giá / Voucher', key: 'discountAmount', type: 'currency' },
           { header: 'Giá trị đơn (thực thu)', key: 'finalAmount', type: 'currency' },
           { header: 'Thanh toán', key: 'paymentMethod', type: 'text' },
           { header: 'Trạng thái', key: 'status', type: 'text' },

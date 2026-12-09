@@ -146,8 +146,11 @@ public class SecurityConfig {
                 // Admin Auth & Profile
                 .requestMatchers("/api/v1/admin/auth/me", "/api/v1/admin/auth/logout", "/api/v1/admin/profile/**").hasAnyRole("ADMIN", "STAFF", "WAREHOUSE_MANAGER")
                 
-                // Chỉ ADMIN mới có quyền quản lý Mã Giảm Giá (Vouchers), Người dùng (Users), Danh mục (Categories) - CẤM STAFF
-                .requestMatchers("/api/v1/admin/vouchers/**", "/api/v1/admin/users/**", "/api/v1/admin/categories/**").hasRole("ADMIN")
+                // Quản lý Mã Giảm Giá (Vouchers): Cho phép ADMIN hoặc người dùng có quyền MANAGE_VOUCHERS
+                .requestMatchers("/api/v1/admin/vouchers/**").hasAnyAuthority("ROLE_ADMIN", "MANAGE_VOUCHERS")
+
+                // Chỉ ADMIN mới có quyền quản lý Người dùng (Users), Danh mục (Categories) - CẤM STAFF
+                .requestMatchers("/api/v1/admin/users/**", "/api/v1/admin/categories/**").hasRole("ADMIN")
                 
                 // Quản lý kho (Toàn bộ Kho vận & Yêu cầu nhập kho): Chỉ ADMIN và WAREHOUSE_MANAGER - CẤM STAFF
                 .requestMatchers("/api/v1/warehouse/**").hasAnyRole("ADMIN", "WAREHOUSE_MANAGER")

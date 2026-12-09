@@ -11,6 +11,8 @@ import {
   WarehouseDrilldownTransaction,
   ChartDrilldownRequest,
   FinancialReconciliationResponse,
+  VoucherReportFilterParams,
+  VoucherReportResponse,
 } from '@/types/report';
 import { UserResponse } from '@/types/auth';
 import { AdminOrderDetail } from '@/types/admin-order';
@@ -58,6 +60,22 @@ export const reportController = {
     q.append('limit', limit.toString());
     return apiClient.get<ApiResponse<TopMerchandiseReportResponse>>(
       `/admin/reports/top-merchandise?${q.toString()}`,
+      { suppressErrorToast: true }
+    );
+  },
+
+  /**
+   * Lấy báo cáo thống kê sử dụng Mã Giảm Giá & Chương Trình Khuyến Mãi (Admin)
+   */
+  async getVoucherReport(params: VoucherReportFilterParams): Promise<ApiResponse<VoucherReportResponse>> {
+    const q = new URLSearchParams();
+    if (params.timeRange) q.append('timeRange', params.timeRange);
+    if (params.startDate) q.append('startDate', params.startDate);
+    if (params.endDate) q.append('endDate', params.endDate);
+    if (params.type) q.append('type', params.type);
+    if (params.scope) q.append('scope', params.scope);
+    return apiClient.get<ApiResponse<VoucherReportResponse>>(
+      `/admin/reports/vouchers?${q.toString()}`,
       { suppressErrorToast: true }
     );
   },
@@ -166,6 +184,11 @@ export const reportController = {
     if (req.categoryId !== undefined && req.categoryId !== null) {
       q.append('categoryId', req.categoryId.toString());
     }
+    if (req.couponId !== undefined && req.couponId !== null) {
+      q.append('couponId', req.couponId.toString());
+    }
+    if (req.couponScope) q.append('couponScope', req.couponScope);
+    if (req.couponType) q.append('couponType', req.couponType);
     q.append('page', page.toString());
     q.append('size', size.toString());
 
@@ -195,6 +218,11 @@ export const reportController = {
     if (req.categoryId !== undefined && req.categoryId !== null) {
       q.append('categoryId', req.categoryId.toString());
     }
+    if (req.couponId !== undefined && req.couponId !== null) {
+      q.append('couponId', req.couponId.toString());
+    }
+    if (req.couponScope) q.append('couponScope', req.couponScope);
+    if (req.couponType) q.append('couponType', req.couponType);
 
     return apiClient.get<ApiResponse<ReportDrilldownOrderSummary>>(
       `/admin/reports/drilldown-orders/summary?${q.toString()}`,
@@ -215,6 +243,11 @@ export const reportController = {
     if (req.categoryId !== undefined && req.categoryId !== null) {
       q.append('categoryId', req.categoryId.toString());
     }
+    if (req.couponId !== undefined && req.couponId !== null) {
+      q.append('couponId', req.couponId.toString());
+    }
+    if (req.couponScope) q.append('couponScope', req.couponScope);
+    if (req.couponType) q.append('couponType', req.couponType);
     q.append('page', page.toString());
     q.append('size', size.toString());
 

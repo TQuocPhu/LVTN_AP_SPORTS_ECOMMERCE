@@ -1,5 +1,6 @@
 import React from 'react';
-import { Tag, RefreshCw } from 'lucide-react';
+import Link from 'next/link';
+import { Tag, RefreshCw, BarChart3 } from 'lucide-react';
 import { useAdminVouchers } from '@/hooks/useAdminVouchers';
 import { VoucherFilterBar } from './VoucherFilterBar';
 import { VoucherTable } from './VoucherTable';
@@ -64,6 +65,13 @@ export const AdminVouchersContentUI: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-3">
+          <Link
+            href="/admin/vouchers/reports"
+            className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors shadow-xs"
+          >
+            <BarChart3 className="w-4 h-4 text-amber-400" />
+            <span>Thống Kê Mã Giảm Giá</span>
+          </Link>
           <AdminExportExcelButton
             onClick={handleExportExcel}
             isExporting={isExporting}

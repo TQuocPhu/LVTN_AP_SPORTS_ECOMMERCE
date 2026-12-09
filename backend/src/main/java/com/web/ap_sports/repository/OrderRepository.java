@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -186,6 +187,33 @@ public interface OrderRepository extends JpaRepository<Order, Long>, JpaSpecific
     @Query("SELECT o FROM Order o WHERE o.id IN :ids ORDER BY o.id ASC")
     List<Order> findByIdInForUpdate(
             @org.springframework.data.repository.query.Param("ids") List<Long> ids
+    );
+
+    /**
+     * Lấy danh sách đơn hàng có áp dụng mã giảm giá (JOIN FETCH Coupon) trong khoảng thời gian phục vụ báo cáo thống kê Voucher.
+     */
+    @Query("SELECT o FROM Order o " +
+           "JOIN FETCH o.coupon c " +
+           "WHERE (CAST(:fromDate AS java.time.LocalDateTime) IS NULL OR o.createdAt >= :fromDate) " +
+           "AND (CAST(:toDate AS java.time.LocalDateTime) IS NULL OR o.createdAt <= :toDate) " +
+           "ORDER BY o.createdAt ASC")
+    List<Order> findOrdersWithCouponForReport(
+            @org.springframework.data.repository.query.Param("fromDate") LocalDateTime fromDate,
+            @org.springframework.data.repository.query.Param("toDate") LocalDateTime toDate
+    );
+
+    /**
+     * Đếm tổng số đơn hàng hợp lệ toàn hệ thống trong khoảng thời gian (không tính hủy, hoàn trả, lỗi thanh toán)
+     * để tính tỷ lệ phần trăm đơn hàng có áp dụng mã giảm giá.
+     */
+    @Query("SELECT COUNT(o) FROM Order o " +
+           "WHERE (CAST(:fromDate AS java.time.LocalDateTime) IS NULL OR o.createdAt >= :fromDate) " +
+           "AND (CAST(:toDate AS java.time.LocalDateTime) IS NULL OR o.createdAt <= :toDate) " +
+           "AND o.status NOT IN :excludedStatuses")
+    long countValidOrdersInRangeForReport(
+            @org.springframework.data.repository.query.Param("fromDate") LocalDateTime fromDate,
+            @org.springframework.data.repository.query.Param("toDate") LocalDateTime toDate,
+            @org.springframework.data.repository.query.Param("excludedStatuses") List<OrderStatus> excludedStatuses
     );
 
     /**

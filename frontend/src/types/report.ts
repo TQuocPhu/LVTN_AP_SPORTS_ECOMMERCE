@@ -218,6 +218,9 @@ export interface ChartDrilldownRequest {
   paymentMethod?: string;
   productId?: number;
   categoryId?: number;
+  couponId?: number;
+  couponScope?: string;
+  couponType?: string;
   // Bộ lọc chuyên biệt cho STOCKS
   stockFilter?: 'ALL' | 'SAFE' | 'LOW' | 'LOW_ALL' | 'OUT' | string;
   useAdminStocksEndpoint?: boolean;
@@ -280,4 +283,67 @@ export interface FinancialReconciliationResponse {
   collectionRate: number;
   dailyRows: DailyReconciliationRow[];
   exceptions: ReconciliationExceptionItem[];
+}
+
+export interface VoucherReportFilterParams {
+  timeRange: TimeRangePreset;
+  startDate?: string;
+  endDate?: string;
+  type?: string;
+  scope?: string;
+}
+
+export interface VoucherGroupStatsItem {
+  key: string;
+  label: string;
+  usageCount: number;
+  totalDiscountGranted: number;
+  totalOrderRevenue: number;
+  percentage: number;
+}
+
+export interface VoucherTimeSeriesPoint {
+  date: string;
+  label: string;
+  usageCount: number;
+  totalDiscountGranted: number;
+  totalOrderRevenue: number;
+}
+
+export interface TopVoucherStatsItem {
+  couponId: number;
+  code: string;
+  name: string;
+  type: 'FIXED' | 'PERCENT' | 'FREESHIP' | string;
+  categoryScope: string;
+  value: number;
+  maxDiscountAmount?: number | null;
+  usageCount: number;
+  completedCount: number;
+  cancelledOrReturnedCount: number;
+  totalDiscountGranted: number;
+  totalOrderRevenue: number;
+  avgDiscountAmount: number;
+  usageLimit?: number | null;
+  globalUsedCount: number;
+  usagePercentage: number;
+  isActive: boolean;
+  startsAt?: string | null;
+  expiresAt?: string | null;
+}
+
+export interface VoucherReportResponse {
+  totalValidOrdersInPeriod: number;
+  totalOrdersUsingVoucher: number;
+  voucherUsageRate: number;
+  totalDiscountGranted: number;
+  totalOrderRevenueWithVoucher: number;
+  avgDiscountPerOrder: number;
+  activeVouchersCount: number;
+  totalConfiguredVouchersCount: number;
+  usageLimitReachedCount: number;
+  typeBreakdown: VoucherGroupStatsItem[];
+  scopeBreakdown: VoucherGroupStatsItem[];
+  timeSeries: VoucherTimeSeriesPoint[];
+  topVouchers: TopVoucherStatsItem[];
 }

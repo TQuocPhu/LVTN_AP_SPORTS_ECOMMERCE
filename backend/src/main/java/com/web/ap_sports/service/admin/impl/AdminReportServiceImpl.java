@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.web.ap_sports.dto.response.customer.UserResponse;
 import com.web.ap_sports.dto.response.report.*;
 import com.web.ap_sports.entity.Category;
+import com.web.ap_sports.entity.Coupon;
 import com.web.ap_sports.entity.InventoryTransaction;
 import com.web.ap_sports.entity.Order;
 import com.web.ap_sports.entity.OrderItem;
@@ -614,6 +615,26 @@ public class AdminReportServiceImpl implements AdminReportService {
             Long staffId,
             Pageable pageable
     ) {
+        return getDrilldownOrders(
+                fromDate, toDate, statusGroup, paymentMethod,
+                productId, categoryId, staffId, null, null, null, pageable
+        );
+    }
+
+    @Override
+    public Page<ReportDrilldownOrderResponse> getDrilldownOrders(
+            LocalDateTime fromDate,
+            LocalDateTime toDate,
+            String statusGroup,
+            String paymentMethod,
+            Long productId,
+            Long categoryId,
+            Long staffId,
+            Long couponId,
+            String couponScope,
+            String couponType,
+            Pageable pageable
+    ) {
         Set<Long> expandedCategoryIds = categoryId != null
                 ? expandCategoryHierarchy(categoryId)
                 : Collections.emptySet();
@@ -627,7 +648,10 @@ public class AdminReportServiceImpl implements AdminReportService {
                 paymentMethod,
                 productId,
                 expandedCategoryIds,
-                staffId
+                staffId,
+                couponId,
+                couponScope,
+                couponType
         );
 
         Pageable sortedPageable = PageRequest.of(
@@ -742,6 +766,25 @@ public class AdminReportServiceImpl implements AdminReportService {
             Long categoryId,
             Long staffId
     ) {
+        return getDrilldownOrdersSummary(
+                fromDate, toDate, statusGroup, paymentMethod,
+                productId, categoryId, staffId, null, null, null
+        );
+    }
+
+    @Override
+    public ReportDrilldownOrderSummaryResponse getDrilldownOrdersSummary(
+            LocalDateTime fromDate,
+            LocalDateTime toDate,
+            String statusGroup,
+            String paymentMethod,
+            Long productId,
+            Long categoryId,
+            Long staffId,
+            Long couponId,
+            String couponScope,
+            String couponType
+    ) {
         Set<Long> expandedCategoryIds = categoryId != null
                 ? expandCategoryHierarchy(categoryId)
                 : Collections.emptySet();
@@ -755,7 +798,10 @@ public class AdminReportServiceImpl implements AdminReportService {
                 paymentMethod,
                 productId,
                 expandedCategoryIds,
-                staffId
+                staffId,
+                couponId,
+                couponScope,
+                couponType
         );
 
         List<Order> matchedOrders = orderRepository.findAll(spec);
@@ -814,7 +860,10 @@ public class AdminReportServiceImpl implements AdminReportService {
             String paymentMethod,
             Long productId,
             Set<Long> expandedCategoryIds,
-            Long staffId
+            Long staffId,
+            Long couponId,
+            String couponScope,
+            String couponType
     ) {
         return (root, query, cb) -> {
             if (query != null) {
@@ -871,6 +920,43 @@ public class AdminReportServiceImpl implements AdminReportService {
                                 secCatJoin.get("id").in(expandedCategoryIds)
                         ));
                 predicates.add(cb.in(root.get("id")).value(catSubquery));
+            }
+
+            // Lọc các đơn hàng có sử dụng mã giảm giá (khi drill-down từ Báo cáo Thống kê Voucher)
+            boolean hasScopeFilter = StringUtils.hasText(couponScope) && !"ALL_SCOPES".equalsIgnoreCase(couponScope.trim());
+            boolean hasTypeFilter = StringUtils.hasText(couponType)
+                    && !"ALL".equalsIgnoreCase(couponType.trim())
+                    && !"ALL_TYPES".equalsIgnoreCase(couponType.trim());
+
+            if (couponId != null || hasScopeFilter || hasTypeFilter) {
+                Join<Order, Coupon> couponJoin = root.join("coupon", JoinType.INNER);
+                if (couponId != null) {
+                    predicates.add(cb.equal(couponJoin.get("id"), couponId));
+                }
+                if (hasScopeFilter) {
+                    String scopeUpper = couponScope.trim().toUpperCase();
+                    if ("ORDER_ALL".equals(scopeUpper) || "PRODUCT".equals(scopeUpper) || "GLOBAL".equals(scopeUpper)) {
+                        scopeUpper = "ALL";
+                    }
+                    if ("ALL".equals(scopeUpper)) {
+                        predicates.add(cb.or(
+                                cb.equal(cb.upper(couponJoin.get("categoryScope")), "ALL"),
+                                cb.isNull(couponJoin.get("categoryScope")),
+                                cb.equal(cb.trim(couponJoin.get("categoryScope")), "")
+                        ));
+                    } else {
+                        predicates.add(cb.equal(cb.upper(couponJoin.get("categoryScope")), scopeUpper));
+                    }
+                }
+                if (hasTypeFilter) {
+                    try {
+                        Coupon.CouponType parsedType = Coupon.CouponType.valueOf(couponType.trim().toUpperCase());
+                        predicates.add(cb.equal(couponJoin.get("type"), parsedType));
+                    } catch (IllegalArgumentException ignored) {
+                        // Nếu type không hợp lệ thì không ép thêm điều kiện hoặc trả rỗng an toàn
+                        predicates.add(cb.disjunction());
+                    }
+                }
             }
 
             return cb.and(predicates.toArray(new Predicate[0]));

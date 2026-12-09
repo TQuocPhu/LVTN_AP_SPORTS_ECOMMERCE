@@ -113,7 +113,7 @@ public class AdminReportController {
      *   hệ thống tự động khóa cứng staffId = chính nhân viên đang đăng nhập để chống xem chéo doanh thu tổng.
      */
     @GetMapping("/drilldown-orders")
-    @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'STAFF') or hasAuthority('MANAGE_VOUCHERS')")
     public ResponseEntity<ApiResponse<Page<ReportDrilldownOrderResponse>>> getDrilldownOrders(
             @RequestParam(required = false, defaultValue = "LAST_30_DAYS") String timeRange,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
@@ -123,12 +123,15 @@ public class AdminReportController {
             @RequestParam(required = false, defaultValue = "ALL") String paymentMethod,
             @RequestParam(required = false) Long productId,
             @RequestParam(required = false) Long categoryId,
+            @RequestParam(required = false) Long couponId,
+            @RequestParam(required = false) String couponScope,
+            @RequestParam(required = false) String couponType,
             @RequestParam(required = false, defaultValue = "0") int page,
             @RequestParam(required = false, defaultValue = "10") int size,
             Authentication authentication
     ) {
         LocalDateTime[] range = resolveDrilldownRange(timeRange, startDate, endDate, specificDate);
-        Long enforcedStaffId = resolveEnforcedStaffId(authentication, productId, categoryId);
+        Long enforcedStaffId = resolveEnforcedStaffId(authentication, productId, categoryId, couponId, couponScope, couponType);
 
         Page<ReportDrilldownOrderResponse> res = adminReportService.getDrilldownOrders(
                 range[0],
@@ -138,6 +141,9 @@ public class AdminReportController {
                 productId,
                 categoryId,
                 enforcedStaffId,
+                couponId,
+                couponScope,
+                couponType,
                 PageRequest.of(Math.max(0, page), Math.max(1, size))
         );
         return ResponseEntity.ok(ApiResponse.success("Lấy bảng chi tiết đơn hàng thành công!", res));
@@ -149,7 +155,7 @@ public class AdminReportController {
      * Bảo mật: Áp dụng cùng @PreAuthorize('ADMIN','STAFF') và ép staffId cho STAFF.
      */
     @GetMapping("/drilldown-orders/summary")
-    @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'STAFF') or hasAuthority('MANAGE_VOUCHERS')")
     public ResponseEntity<ApiResponse<ReportDrilldownOrderSummaryResponse>> getDrilldownOrdersSummary(
             @RequestParam(required = false, defaultValue = "LAST_30_DAYS") String timeRange,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
@@ -159,10 +165,13 @@ public class AdminReportController {
             @RequestParam(required = false, defaultValue = "ALL") String paymentMethod,
             @RequestParam(required = false) Long productId,
             @RequestParam(required = false) Long categoryId,
+            @RequestParam(required = false) Long couponId,
+            @RequestParam(required = false) String couponScope,
+            @RequestParam(required = false) String couponType,
             Authentication authentication
     ) {
         LocalDateTime[] range = resolveDrilldownRange(timeRange, startDate, endDate, specificDate);
-        Long enforcedStaffId = resolveEnforcedStaffId(authentication, productId, categoryId);
+        Long enforcedStaffId = resolveEnforcedStaffId(authentication, productId, categoryId, couponId, couponScope, couponType);
 
         ReportDrilldownOrderSummaryResponse summary = adminReportService.getDrilldownOrdersSummary(
                 range[0],
@@ -171,9 +180,33 @@ public class AdminReportController {
                 paymentMethod,
                 productId,
                 categoryId,
-                enforcedStaffId
+                enforcedStaffId,
+                couponId,
+                couponScope,
+                couponType
         );
         return ResponseEntity.ok(ApiResponse.success("Lấy tổng hợp bảng chi tiết đơn hàng thành công!", summary));
+    }
+
+    /**
+     * Overload tương thích ngược phục vụ các lời gọi nội bộ / unit test cũ không truyền tham số lọc voucher.
+     */
+    public ResponseEntity<ApiResponse<ReportDrilldownOrderSummaryResponse>> getDrilldownOrdersSummary(
+            String timeRange,
+            LocalDate startDate,
+            LocalDate endDate,
+            LocalDate specificDate,
+            String statusGroup,
+            String paymentMethod,
+            Long productId,
+            Long categoryId,
+            Authentication authentication
+    ) {
+        return getDrilldownOrdersSummary(
+                timeRange, startDate, endDate, specificDate,
+                statusGroup, paymentMethod, productId, categoryId,
+                null, null, null, authentication
+        );
     }
 
     /**
@@ -193,10 +226,26 @@ public class AdminReportController {
     }
 
     /**
-     * Helper dùng chung khóa staffId khi nhân viên bán hàng (STAFF) truy xuất drill-down không theo SP/Danh mục.
+     * Helper dùng chung khóa staffId khi nhân viên bán hàng (STAFF) truy xuất drill-down không theo SP/Danh mục
+     * hoặc không có quyền MANAGE_VOUCHERS khi đối soát mã khuyến mãi.
      */
-    private Long resolveEnforcedStaffId(Authentication authentication, Long productId, Long categoryId) {
+    private Long resolveEnforcedStaffId(
+            Authentication authentication,
+            Long productId,
+            Long categoryId,
+            Long couponId,
+            String couponScope,
+            String couponType
+    ) {
         if (authentication == null) {
+            return null;
+        }
+        boolean hasManageVouchers = authentication.getAuthorities().stream()
+                .anyMatch(a -> "MANAGE_VOUCHERS".equals(a.getAuthority()));
+        boolean isVoucherDrilldown = couponId != null
+                || (couponScope != null && !couponScope.isBlank())
+                || (couponType != null && !couponType.isBlank());
+        if (hasManageVouchers && isVoucherDrilldown) {
             return null;
         }
         User currentUser = userRepository.findByEmail(authentication.getName()).orElse(null);

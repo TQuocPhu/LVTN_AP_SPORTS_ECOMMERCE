@@ -83,6 +83,7 @@ public class DataInitializer implements CommandLineRunner {
         Permission pUserMgmt = getOrCreatePermission("MANAGE_USERS");
         Permission pProductMgmt = getOrCreatePermission("MANAGE_PRODUCTS");
         Permission pCategoryMgmt = getOrCreatePermission("MANAGE_CATEGORIES");
+        Permission pVoucherMgmt = getOrCreatePermission("MANAGE_VOUCHERS");
         Permission pReviewMgmt = getOrCreatePermission("MANAGE_REVIEWS");
         Permission pContactMgmt = getOrCreatePermission("MANAGE_CONTACTS");
         Permission pOrderMgmt = getOrCreatePermission("MANAGE_ORDERS");
@@ -95,6 +96,7 @@ public class DataInitializer implements CommandLineRunner {
         assignPermissionToRole(adminRole, pUserMgmt);
         assignPermissionToRole(adminRole, pProductMgmt);
         assignPermissionToRole(adminRole, pCategoryMgmt);
+        assignPermissionToRole(adminRole, pVoucherMgmt);
         assignPermissionToRole(adminRole, pReviewMgmt);
         assignPermissionToRole(adminRole, pContactMgmt);
         assignPermissionToRole(adminRole, pOrderMgmt);
