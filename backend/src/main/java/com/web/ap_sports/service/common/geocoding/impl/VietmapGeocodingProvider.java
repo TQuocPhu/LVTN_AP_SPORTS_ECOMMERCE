@@ -19,8 +19,12 @@ import org.springframework.web.client.RestTemplate;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import java.net.URI;
+import java.text.Normalizer;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Pattern;
@@ -108,9 +112,18 @@ public class VietmapGeocodingProvider implements GeocodingProvider {
                 ? expectedProvince
                 : VietnamProvinceMergeRegistry.extractExpectedProvinceFromAddress(address);
 
-        List<String> searchQueries = VietnameseGeocodingQueryBuilder.buildSearchQueries(address);
+        List<String> searchQueries = VietnameseGeocodingQueryBuilder.buildVietmap3StepQueries(address);
+        List<String> expectedPlaceTokens = VietnameseGeocodingQueryBuilder.extractPrimaryPlaceTokens(address)
+                .stream()
+                .map(VietmapGeocodingProvider::normalizeFolded)
+                .filter(StringUtils::hasText)
+                .toList();
+
+        DetailedGeoResult deferredFallback = null;
+
         for (int idx = 0; idx < searchQueries.size(); idx++) {
             String query = searchQueries.get(idx);
+            boolean isFinalStep = (idx == searchQueries.size() - 1);
             try {
                 List<Map<String, Object>> candidates = callSearchV4(query);
                 if (candidates.isEmpty()) {
@@ -118,6 +131,8 @@ public class VietmapGeocodingProvider implements GeocodingProvider {
                 }
 
                 String mismatchedProvinceFound = null;
+                List<ScoredCandidate> compatibleCandidates = new ArrayList<>();
+
                 for (Map<String, Object> candidate : candidates) {
                     String newProvince = extractProvinceFromNode(candidate);
                     Map<String, Object> dataOld = asMap(candidate.get("data_old"));
@@ -136,19 +151,58 @@ public class VietmapGeocodingProvider implements GeocodingProvider {
                         continue;
                     }
 
-                    Optional<GeoCoordinate> coordOpt = callPlaceV4(refId);
-                    if (coordOpt.isPresent()) {
-                        GeoCoordinate coord = coordOpt.get();
-                        log.info("[Vietmap] ✅ Geocode thành công: '{}' -> lat={}, lng={}",
-                                query, coord.latitude(), coord.longitude());
-                        return new DetailedGeoResult(ResolutionStatus.MATCHED, coord,
-                                StringUtils.hasText(oldProvince) ? oldProvince : newProvince);
-                    }
+                    int score = scoreCandidateByPlaceTokens(candidate, dataOld, expectedPlaceTokens);
+                    String resolvedProvince = StringUtils.hasText(oldProvince) ? oldProvince : newProvince;
+                    compatibleCandidates.add(new ScoredCandidate(refId, resolvedProvince, score));
                 }
 
-                // Ở truy vấn đầy đủ đầu tiên, nếu Vietmap tìm thấy nhưng toàn bộ ứng viên nằm ở Tỉnh khác
+                // Ưu tiên ứng viên khớp đúng tên đường / KCN / địa điểm trước ứng viên chỉ khớp tâm Xã/Phường
+                compatibleCandidates.sort(Comparator.comparingInt(ScoredCandidate::score).reversed());
+
+                for (ScoredCandidate sc : compatibleCandidates) {
+                    Optional<PlaceResolution> placeOpt = callPlaceV4(sc.refId(), effectiveExpectedProvince, expectedPlaceTokens);
+                    if (placeOpt.isEmpty()) {
+                        continue;
+                    }
+                    PlaceResolution place = placeOpt.get();
+                    if (place.provinceMismatch()) {
+                        if (mismatchedProvinceFound == null) {
+                            mismatchedProvinceFound = place.resolvedProvince();
+                        }
+                        continue;
+                    }
+
+                    // Kiểm tra độ chính xác thực tế từ /api/place/v4?display_type=5 (chặn tâm xã APPROXIMATE ở bước 1 & 2)
+                    boolean isLowPrecision = place.approximateAdminOnly()
+                            || (!expectedPlaceTokens.isEmpty() && sc.score() == 0 && !place.hasDetailedMetadata());
+
+                    if (!expectedPlaceTokens.isEmpty() && isLowPrecision && !isFinalStep) {
+                        log.info("[Vietmap] ⚠️ Bước {} ('{}') chỉ trả về tọa độ tâm hành chính (APPROXIMATE), thử bước kế tiếp theo tên đường...",
+                                idx + 1, query);
+                        if (deferredFallback == null) {
+                            String fallbackProv = StringUtils.hasText(place.resolvedProvince())
+                                    ? place.resolvedProvince() : sc.resolvedProvince();
+                            deferredFallback = new DetailedGeoResult(
+                                    ResolutionStatus.MATCHED,
+                                    place.coordinate(),
+                                    fallbackProv
+                            );
+                        }
+                        break;
+                    }
+
+                    String finalProvince = StringUtils.hasText(place.resolvedProvince())
+                            ? place.resolvedProvince() : sc.resolvedProvince();
+                    log.info("[Vietmap] ✅ Geocode thành công tại bước {}: '{}' (score={}, approx={}) -> lat={}, lng={}",
+                            idx + 1, query, sc.score(), place.approximateAdminOnly(),
+                            place.coordinate().latitude(), place.coordinate().longitude());
+                    return new DetailedGeoResult(ResolutionStatus.MATCHED, place.coordinate(), finalProvince);
+                }
+
+                // Ở truy vấn đầu tiên, nếu Vietmap tìm thấy nhưng toàn bộ ứng viên nằm ở Tỉnh khác
                 // thì báo lệch tỉnh ngay để chặn tình trạng chọn GHN gần nhưng gõ địa chỉ tỉnh xa
-                if (idx == 0 && mismatchedProvinceFound != null && StringUtils.hasText(effectiveExpectedProvince)) {
+                if (idx == 0 && mismatchedProvinceFound != null && StringUtils.hasText(effectiveExpectedProvince)
+                        && compatibleCandidates.isEmpty() && deferredFallback == null) {
                     log.warn("[Vietmap] ⚠️ Phát hiện địa chỉ '{}' thuộc '{}', không khớp Tỉnh GHN '{}'",
                             query, mismatchedProvinceFound, effectiveExpectedProvince);
                     return new DetailedGeoResult(ResolutionStatus.PROVINCE_MISMATCH, null, mismatchedProvinceFound);
@@ -158,7 +212,69 @@ public class VietmapGeocodingProvider implements GeocodingProvider {
             }
         }
 
+        if (deferredFallback != null) {
+            log.info("[Vietmap] ℹ️ Không có kết quả đường/số nhà cụ thể, dùng tọa độ hành chính Vietmap: lat={}, lng={}",
+                    deferredFallback.coordinate().latitude(), deferredFallback.coordinate().longitude());
+            return deferredFallback;
+        }
+
         return new DetailedGeoResult(ResolutionStatus.NOT_FOUND, null, null);
+    }
+
+    private record ScoredCandidate(String refId, String resolvedProvince, int score) {
+    }
+
+    private record PlaceResolution(
+            GeoCoordinate coordinate,
+            String resolvedProvince,
+            boolean provinceMismatch,
+            boolean approximateAdminOnly,
+            boolean hasDetailedMetadata
+    ) {
+    }
+
+    private int scoreCandidateByPlaceTokens(
+            Map<String, Object> candidate,
+            Map<String, Object> dataOld,
+            List<String> expectedPlaceTokens
+    ) {
+        if (expectedPlaceTokens.isEmpty()) {
+            return 1;
+        }
+        String candidateText = normalizeFolded(
+                String.join(" ",
+                        safeText(candidate.get("name")),
+                        safeText(candidate.get("display")),
+                        dataOld != null ? safeText(dataOld.get("name")) : "",
+                        dataOld != null ? safeText(dataOld.get("display")) : ""
+                )
+        );
+        int bestScore = 0;
+        for (String placeToken : expectedPlaceTokens) {
+            String strippedRoadPrefix = placeToken.replaceFirst("^(?:duong|pho)\\s+", "").trim();
+            if (candidateText.contains(placeToken)
+                    || (!strippedRoadPrefix.isEmpty() && candidateText.contains(strippedRoadPrefix))) {
+                bestScore += 100 + placeToken.length();
+            }
+        }
+        return bestScore;
+    }
+
+    private static String safeText(Object obj) {
+        return obj != null ? obj.toString() : "";
+    }
+
+    private static String normalizeFolded(String input) {
+        if (input == null || input.isBlank()) {
+            return "";
+        }
+        String nfd = Normalizer.normalize(input, Normalizer.Form.NFD);
+        return nfd.replaceAll("\\p{InCombiningDiacriticalMarks}+", "")
+                .replace('đ', 'd')
+                .replace('Đ', 'D')
+                .toLowerCase(Locale.ROOT)
+                .replaceAll("\\s+", " ")
+                .trim();
     }
 
     /**
@@ -233,11 +349,16 @@ public class VietmapGeocodingProvider implements GeocodingProvider {
         return (List<Map<String, Object>>) response.getBody();
     }
 
-    @SuppressWarnings("rawtypes")
-    private Optional<GeoCoordinate> callPlaceV4(String refId) {
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    private Optional<PlaceResolution> callPlaceV4(
+            String refId,
+            String expectedProvince,
+            List<String> expectedPlaceTokens
+    ) {
         URI uri = UriComponentsBuilder.fromHttpUrl(normalizedBaseUrl() + "/api/place/v4")
                 .queryParam("apikey", apiKey.trim())
                 .queryParam("refid", refId)
+                .queryParam("display_type", 5)
                 .build()
                 .encode()
                 .toUri();
@@ -247,8 +368,9 @@ public class VietmapGeocodingProvider implements GeocodingProvider {
             return Optional.empty();
         }
 
-        Object latObj = response.getBody().get("lat");
-        Object lngObj = response.getBody().get("lng");
+        Map<String, Object> body = (Map<String, Object>) response.getBody();
+        Object latObj = body.get("lat");
+        Object lngObj = body.get("lng");
         if (latObj == null || lngObj == null) {
             return Optional.empty();
         }
@@ -259,7 +381,79 @@ public class VietmapGeocodingProvider implements GeocodingProvider {
             log.warn("[Vietmap] Bỏ qua tọa độ ngoài lãnh thổ Việt Nam: lat={}, lng={}", lat, lng);
             return Optional.empty();
         }
-        return Optional.of(new GeoCoordinate(lat, lng));
+
+        Map<String, Object> dataOld = asMap(body.get("data_old"));
+        Map<String, Object> dataNew = asMap(body.get("data_new"));
+
+        String newProvince = extractProvinceFromNode(body);
+        if (!StringUtils.hasText(newProvince) && dataNew != null) {
+            newProvince = extractProvinceFromNode(dataNew);
+        }
+        String oldProvince = dataOld != null ? extractProvinceFromNode(dataOld) : null;
+
+        if ((StringUtils.hasText(oldProvince) || StringUtils.hasText(newProvince))
+                && !VietnamProvinceMergeRegistry.isCandidateCompatible(expectedProvince, oldProvince, newProvince)) {
+            String mismatched = StringUtils.hasText(oldProvince) ? oldProvince : newProvince;
+            return Optional.of(new PlaceResolution(new GeoCoordinate(lat, lng), mismatched, true, true, true));
+        }
+
+        String name = firstNonBlank(asString(body.get("name")), dataOld != null ? asString(dataOld.get("name")) : null);
+        String addressLine = firstNonBlank(asString(body.get("address")), dataOld != null ? asString(dataOld.get("address")) : null);
+        String display = firstNonBlank(asString(body.get("display")), dataOld != null ? asString(dataOld.get("display")) : null);
+        boolean hasDetailedMetadata = StringUtils.hasText(name) || StringUtils.hasText(addressLine) || StringUtils.hasText(display);
+
+        boolean approximateAdminOnly = hasDetailedMetadata
+                && isPlaceAdministrativeOnly(name, addressLine, display, expectedPlaceTokens);
+
+        String resolvedProvince = StringUtils.hasText(oldProvince) ? oldProvince : newProvince;
+        return Optional.of(new PlaceResolution(
+                new GeoCoordinate(lat, lng),
+                resolvedProvince,
+                false,
+                approximateAdminOnly,
+                hasDetailedMetadata
+        ));
+    }
+
+    /**
+     * Kiểm tra kết quả /api/place/v4?display_type=5 có phải chỉ là tâm hành chính cấp Phường/Xã/Quận/Tỉnh
+     * (không chứa số nhà, tên đường, tuyến QL/TL hay địa điểm POI) khi địa chỉ gốc có yêu cầu cụ thể.
+     */
+    private boolean isPlaceAdministrativeOnly(
+            String name,
+            String addressLine,
+            String display,
+            List<String> expectedPlaceTokens
+    ) {
+        if (expectedPlaceTokens == null || expectedPlaceTokens.isEmpty()) {
+            return false;
+        }
+        String normalizedFull = normalizeFolded(
+                String.join(" ", safeText(name), safeText(addressLine), safeText(display))
+        );
+
+        // Nếu metadata khớp được ít nhất một địa danh/tên đường kỳ vọng (VD: "ql1a", "khu cong nghiep hoa phu", "phan dinh phung") -> Chính xác
+        for (String placeToken : expectedPlaceTokens) {
+            String strippedRoad = placeToken.replaceFirst("^(?:duong|pho)\\s+", "").trim();
+            if (normalizedFull.contains(placeToken)
+                    || (!strippedRoad.isEmpty() && normalizedFull.contains(strippedRoad))) {
+                return false;
+            }
+        }
+
+        // Nếu name/address chỉ bắt đầu bằng đơn vị hành chính (Xã/Phường/Thị trấn/Quận/Huyện/Tỉnh)
+        // hoặc không có dấu hiệu số nhà/đường/KCN/POI -> coi là APPROXIMATE (tâm hành chính)
+        String primaryName = normalizeFolded(StringUtils.hasText(name) ? name : addressLine);
+        if (primaryName.matches("^(?:phuong|xa|thi tran|quan|huyen|thi xa|thanh pho|tinh)\\b.*")) {
+            return true;
+        }
+        boolean hasStreetOrPoiIndicator = primaryName.matches(".*\\b(?:duong|pho|quoc lo|tinh lo|dai lo|ql\\d+|tl\\d+|hem|ngo|kcn|khu cong nghiep|cum cong nghiep|cong ty|nha may)\\b.*")
+                || primaryName.matches(".*\\d+.*");
+        return !hasStreetOrPoiIndicator;
+    }
+
+    private String firstNonBlank(String a, String b) {
+        return StringUtils.hasText(a) ? a : b;
     }
 
     public static boolean isValidVietnamCoordinate(double lat, double lng) {

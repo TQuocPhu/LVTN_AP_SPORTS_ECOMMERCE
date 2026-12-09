@@ -154,4 +154,137 @@ class VietmapGeocodingProviderTest {
         assertEquals("Thành phố Trà Vinh", addr.get("district"));
         assertEquals("Phường 3", addr.get("ward"));
     }
+
+    @Test
+    @DisplayName("Ưu tiên ứng viên Khu công nghiệp Hòa Phú thay vì tâm Xã Hòa Phú khi truy vấn có Lô B3")
+    void resolveDetailed_HoaPhuKcn_PrefersLandmarkCandidateOverWardCentroid() {
+        VietmapGeocodingProvider provider = new VietmapGeocodingProvider(
+                restTemplate, true, "test-secret-key", "https://maps.vietmap.vn"
+        );
+
+        Map<String, Object> wardCentroidCandidate = Map.of(
+                "ref_id", "geocode:ward_hoa_phu",
+                "name", "Xã Hòa Phú",
+                "display", "Xã Hòa Phú, Huyện Long Hồ, Tỉnh Vĩnh Long",
+                "boundaries", List.of(
+                        Map.of("type", 2, "full_name", "Xã Hòa Phú"),
+                        Map.of("type", 1, "full_name", "Huyện Long Hồ"),
+                        Map.of("type", 0, "full_name", "Tỉnh Vĩnh Long")
+                )
+        );
+
+        Map<String, Object> kcnCandidate = Map.of(
+                "ref_id", "geocode:kcn_hoa_phu",
+                "name", "Khu Công Nghiệp Hòa Phú",
+                "display", "Khu Công Nghiệp Hòa Phú, Xã Hòa Phú, Huyện Long Hồ, Tỉnh Vĩnh Long",
+                "boundaries", List.of(
+                        Map.of("type", 2, "full_name", "Xã Hòa Phú"),
+                        Map.of("type", 1, "full_name", "Huyện Long Hồ"),
+                        Map.of("type", 0, "full_name", "Tỉnh Vĩnh Long")
+                )
+        );
+
+        when(restTemplate.exchange(
+                any(URI.class),
+                eq(HttpMethod.GET),
+                any(HttpEntity.class),
+                eq(List.class)
+        )).thenReturn(ResponseEntity.ok(List.of(wardCentroidCandidate, kcnCandidate)));
+
+        when(restTemplate.exchange(
+                any(URI.class),
+                eq(HttpMethod.GET),
+                any(HttpEntity.class),
+                eq(Map.class)
+        )).thenReturn(ResponseEntity.ok(Map.of(
+                "lat", 10.160512,
+                "lng", 105.925431
+        )));
+
+        VietmapGeocodingProvider.DetailedGeoResult result = provider.resolveDetailed(
+                "Lô B3, Khu công nghiệp Hòa Phú, ấp Thạnh Hưng, Xã Hòa Phú, Huyện Long Hồ, Vĩnh Long, Việt Nam",
+                "Vĩnh Long"
+        );
+
+        assertEquals(VietmapGeocodingProvider.ResolutionStatus.MATCHED, result.status());
+        assertNotNull(result.coordinate());
+        assertEquals(10.160512, result.coordinate().latitude(), 1e-6);
+        assertEquals(105.925431, result.coordinate().longitude(), 1e-6);
+    }
+
+    @Test
+    @DisplayName("Chặn tọa độ tâm xã APPROXIMATE từ place/v4 ở Bước 1 và tự động thử Bước 2 theo tuyến QL1A")
+    void resolveDetailed_PlaceV4ReturnsWardOnlyApproximate_TriggersStep2RoadQuery() {
+        VietmapGeocodingProvider provider = new VietmapGeocodingProvider(
+                restTemplate, true, "test-secret-key", "https://maps.vietmap.vn"
+        );
+
+        Map<String, Object> step1WardOnlySearch = Map.of(
+                "ref_id", "ref_step1_approx",
+                "name", "Xã Hòa Phú",
+                "display", "Xã Hòa Phú, Huyện Long Hồ, Vĩnh Long",
+                "boundaries", List.of(
+                        Map.of("type", 0, "full_name", "Tỉnh Vĩnh Long")
+                )
+        );
+        Map<String, Object> step2RoadSearch = Map.of(
+                "ref_id", "ref_step2_ql1a",
+                "name", "QL1A",
+                "display", "QL1A, Xã Hòa Phú, Huyện Long Hồ, Tỉnh Vĩnh Long",
+                "boundaries", List.of(
+                        Map.of("type", 0, "full_name", "Tỉnh Vĩnh Long")
+                )
+        );
+
+        when(restTemplate.exchange(
+                any(URI.class),
+                eq(HttpMethod.GET),
+                any(HttpEntity.class),
+                eq(List.class)
+        )).thenAnswer(invocation -> {
+            URI uri = invocation.getArgument(0);
+            String query = uri.toString();
+            if (query.contains("12KA")) {
+                return ResponseEntity.ok(List.of(step1WardOnlySearch));
+            }
+            return ResponseEntity.ok(List.of(step2RoadSearch));
+        });
+
+        when(restTemplate.exchange(
+                any(URI.class),
+                eq(HttpMethod.GET),
+                any(HttpEntity.class),
+                eq(Map.class)
+        )).thenAnswer(invocation -> {
+            URI uri = invocation.getArgument(0);
+            String uriStr = uri.toString();
+            assertTrue(uriStr.contains("display_type=5"), "API place/v4 phải truyền display_type=5");
+            if (uriStr.contains("ref_step1_approx")) {
+                return ResponseEntity.ok(Map.of(
+                        "lat", 10.173121,
+                        "lng", 105.932208,
+                        "name", "Xã Hòa Phú",
+                        "address", "Xã Hòa Phú, Huyện Long Hồ, Tỉnh Vĩnh Long",
+                        "boundaries", List.of(Map.of("type", 0, "full_name", "Tỉnh Vĩnh Long"))
+                ));
+            }
+            return ResponseEntity.ok(Map.of(
+                    "lat", 10.163950,
+                    "lng", 105.927840,
+                    "name", "QL1A",
+                    "address", "QL1A, Xã Hòa Phú, Huyện Long Hồ, Tỉnh Vĩnh Long",
+                    "boundaries", List.of(Map.of("type", 0, "full_name", "Tỉnh Vĩnh Long"))
+            ));
+        });
+
+        VietmapGeocodingProvider.DetailedGeoResult result = provider.resolveDetailed(
+                "12KA/1 Quốc lộ 1A, ấp Thạnh Hưng, Xã Hòa Phú, Huyện Long Hồ, Vĩnh Long, Việt Nam",
+                "Vĩnh Long"
+        );
+
+        assertEquals(VietmapGeocodingProvider.ResolutionStatus.MATCHED, result.status());
+        assertNotNull(result.coordinate());
+        assertEquals(10.163950, result.coordinate().latitude(), 1e-6);
+        assertEquals(105.927840, result.coordinate().longitude(), 1e-6);
+    }
 }

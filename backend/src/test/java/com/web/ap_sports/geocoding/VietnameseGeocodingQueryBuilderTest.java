@@ -50,4 +50,38 @@ class VietnameseGeocodingQueryBuilderTest {
         assertTrue(queries.contains("đường Phan Đình Phùng, Phường 6, Thành phố Trà Vinh, Tỉnh Trà Vinh"));
         assertTrue(queries.contains("đường Phan Đình Phùng, Phường 6, Trà Vinh"));
     }
+
+    @Test
+    @DisplayName("Tước mã Lô B3 để ưu tiên Khu công nghiệp Hòa Phú và ấp Thạnh Hưng trước tâm Xã Hòa Phú")
+    void buildSearchQueries_HoaPhuIndustrialPark_PrioritizesKcnAndHamletBeforeWardCentroid() {
+        List<String> queries = VietnameseGeocodingQueryBuilder.buildSearchQueries(
+                "Lô B3, Khu công nghiệp Hòa Phú, ấp Thạnh Hưng, Xã Hòa Phú, Huyện Long Hồ, Vĩnh Long, Việt Nam"
+        );
+
+        assertFalse(queries.contains("Lô B3, Xã Hòa Phú, Vĩnh Long"),
+                "Không được xem 'Lô B3' là tên đường chính khiến mất Khu công nghiệp Hòa Phú");
+        assertTrue(queries.contains("Khu công nghiệp Hòa Phú, Xã Hòa Phú, Vĩnh Long"));
+        assertTrue(queries.contains("Khu công nghiệp Hòa Phú, Xã Hòa Phú, Huyện Long Hồ, Vĩnh Long"));
+        assertTrue(queries.contains("ấp Thạnh Hưng, Xã Hòa Phú, Huyện Long Hồ, Vĩnh Long"));
+
+        int kcnIdx = queries.indexOf("Khu công nghiệp Hòa Phú, Xã Hòa Phú, Vĩnh Long");
+        int hamletIdx = queries.indexOf("ấp Thạnh Hưng, Xã Hòa Phú, Huyện Long Hồ, Vĩnh Long");
+        int wardCentroidIdx = queries.indexOf("Xã Hòa Phú, Huyện Long Hồ, Vĩnh Long");
+        assertTrue(kcnIdx >= 0 && hamletIdx > kcnIdx && wardCentroidIdx > hamletIdx,
+                "Thứ tự phải là Khu công nghiệp Hòa Phú -> ấp Thạnh Hưng -> tâm Xã Hòa Phú");
+    }
+
+    @Test
+    @DisplayName("Tạo tối đa 3 bước truy vấn Vietmap sạch nhiễu Ấp và chuẩn hóa Quốc lộ 1A -> QL1A")
+    void buildVietmap3StepQueries_NormalizesQl1aAndDropsHamletNoise() {
+        List<String> steps = VietnameseGeocodingQueryBuilder.buildVietmap3StepQueries(
+                "12KA/1 Quốc lộ 1A, ấp Thạnh Hưng, Xã Hòa Phú, Huyện Long Hồ, Vĩnh Long, Việt Nam"
+        );
+
+        assertEquals(List.of(
+                "12KA/1 QL1A, Xã Hòa Phú, Huyện Long Hồ, Vĩnh Long",
+                "QL1A, Xã Hòa Phú, Huyện Long Hồ, Vĩnh Long",
+                "Xã Hòa Phú, Huyện Long Hồ, Vĩnh Long"
+        ), steps);
+    }
 }
