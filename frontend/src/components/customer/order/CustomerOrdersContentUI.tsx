@@ -16,6 +16,7 @@ import {
   CircleCheck,
   XCircle,
   RotateCcw,
+  ShoppingCart,
   Eye,
   ChevronLeft,
   ChevronRight,
@@ -39,6 +40,8 @@ import { useCustomerOrderReviewModal } from "@/hooks/useCustomerOrderReviewModal
 import { OrderItem } from "@/types/order";
 import { CustomerOrderDetailModalUI } from "./CustomerOrderDetailModalUI";
 import { CustomerOrderReviewModalUI } from "./CustomerOrderReviewModalUI";
+import { CustomerReorderResultModalUI } from "./CustomerReorderResultModalUI";
+import { OrderInvoicePreviewModalUI } from "@/components/common/order/OrderInvoicePreviewModalUI";
 import { DeliveryReviewModal } from "./DeliveryReviewModal";
 import PageHeaderBanner from "@/components/ui/PageHeaderBanner";
 
@@ -67,6 +70,7 @@ export function CustomerOrdersContentUI() {
     isDetailModalOpen,
     updatingCode,
     retryingCode,
+    reorderingCode,
     toastMessage,
     actionModal,
     setActionModal,
@@ -83,6 +87,12 @@ export function CustomerOrdersContentUI() {
     handleDeliveryReviewSuccess,
     canRetryVNPay,
     handleRetryVNPay,
+    canReorder,
+    handleReorder,
+    reorderModalState,
+    handleCloseReorderModal,
+    handleGoToCartFromReorder,
+    invoiceModal,
     refetch,
     formatCurrency,
     formatDate,
@@ -633,6 +643,22 @@ export function CustomerOrdersContentUI() {
                         </button>
                       )}
 
+                      {canReorder(order) && (
+                        <button
+                          type="button"
+                          disabled={reorderingCode === order.orderCode}
+                          onClick={() => handleReorder(order.orderCode)}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 dark:bg-sky-500 dark:hover:bg-sky-600 text-white font-extrabold text-xs shadow-sm transition-all cursor-pointer disabled:opacity-50"
+                        >
+                          <ShoppingCart className="w-3.5 h-3.5" />
+                          <span>
+                            {reorderingCode === order.orderCode
+                              ? "Đang Thêm Vào Giỏ..."
+                              : "Mua Lại"}
+                          </span>
+                        </button>
+                      )}
+
                       {isCancelable && (
                         <button
                           type="button"
@@ -720,6 +746,10 @@ export function CustomerOrdersContentUI() {
           canRetryVNPay={selectedOrder ? canRetryVNPay(selectedOrder) : false}
           retryingVNPay={Boolean(selectedOrder && retryingCode === selectedOrder.orderCode)}
           onRetryVNPay={handleRetryVNPay}
+          canReorder={selectedOrder ? canReorder(selectedOrder) : false}
+          reordering={Boolean(selectedOrder && reorderingCode === selectedOrder.orderCode)}
+          onReorder={handleReorder}
+          onOpenInvoice={(targetOrder) => invoiceModal.openInvoiceModal(targetOrder, 'A4')}
           onClose={handleCloseDetailModal}
           onOpenActionModal={handleOpenActionModal}
           onOpenReviewModal={openReviewModal}
@@ -758,6 +788,33 @@ export function CustomerOrdersContentUI() {
             onSuccess={handleDeliveryReviewSuccess}
           />
         )}
+
+        {/* Modal tổng hợp kết quả Mua lại đơn hàng chi tiết theo từng sản phẩm */}
+        <CustomerReorderResultModalUI
+          isOpen={reorderModalState.isOpen}
+          orderCode={reorderModalState.orderCode}
+          summaryMessage={reorderModalState.result?.message}
+          addedItems={reorderModalState.addedItems}
+          adjustedItems={reorderModalState.adjustedItems}
+          skippedItems={reorderModalState.skippedItems}
+          hasUsableCartItem={reorderModalState.hasUsableCartItem}
+          statusVariant={reorderModalState.statusVariant}
+          errorMessage={reorderModalState.errorMessage}
+          onClose={handleCloseReorderModal}
+          onGoToCart={handleGoToCartFromReorder}
+        />
+
+        {/* Modal xem trước & in hóa đơn 2 khổ B300 / A4 */}
+        <OrderInvoicePreviewModalUI
+          isOpen={invoiceModal.isOpen}
+          orderCode={invoiceModal.printableOrder?.orderCode}
+          format={invoiceModal.format}
+          previewHtml={invoiceModal.previewHtml}
+          variant="customer"
+          onChangeFormat={invoiceModal.setFormat}
+          onPrint={invoiceModal.handlePrint}
+          onClose={invoiceModal.closeInvoiceModal}
+        />
 
         {/* Confirmation Modal for Cancel, Return, or Complete */}
         {actionModal.type && actionModal.order && (

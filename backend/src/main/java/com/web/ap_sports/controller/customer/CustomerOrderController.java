@@ -3,6 +3,7 @@ package com.web.ap_sports.controller.customer;
 import com.web.ap_sports.dto.request.customer.CreateOrderRequest;
 import com.web.ap_sports.dto.response.ApiResponse;
 import com.web.ap_sports.dto.response.customer.OrderResponse;
+import com.web.ap_sports.dto.response.customer.ReorderResponse;
 import com.web.ap_sports.dto.response.customer.VNPayIpnResponse;
 import com.web.ap_sports.entity.User;
 import com.web.ap_sports.exception.AppException;
@@ -139,6 +140,18 @@ public class CustomerOrderController {
         User user = getAuthenticatedUser(authentication);
         OrderResponse response = orderService.completeMyOrder(user.getEmail(), orderCode);
         return ResponseEntity.ok(ApiResponse.success("Xác nhận đã nhận hàng và hoàn tất đơn hàng thành công", response));
+    }
+
+    /**
+     * Mua lại các sản phẩm từ đơn hàng cũ vào giỏ hàng hiện tại của khách hàng.
+     */
+    @PostMapping("/{orderCode}/reorder")
+    public ResponseEntity<ApiResponse<ReorderResponse>> reorderMyOrder(
+            Authentication authentication,
+            @PathVariable String orderCode) {
+        User user = getAuthenticatedUser(authentication);
+        ReorderResponse response = orderService.reorderMyOrder(user.getEmail(), orderCode);
+        return ResponseEntity.ok(ApiResponse.success(response.getMessage(), response));
     }
 }
 

@@ -6,6 +6,7 @@ import com.web.ap_sports.dto.request.customer.CreateOrderRequest;
 import com.web.ap_sports.dto.response.customer.DeliveryReviewResponse;
 import com.web.ap_sports.dto.response.customer.OrderItemResponse;
 import com.web.ap_sports.dto.response.customer.OrderResponse;
+import com.web.ap_sports.dto.response.customer.ReorderResponse;
 import com.web.ap_sports.dto.response.customer.ShippingAddressResponse;
 import com.web.ap_sports.dto.response.customer.VNPayIpnResponse;
 import com.web.ap_sports.entity.*;
@@ -59,6 +60,13 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
 
     private static final String DEFAULT_CLIENT_IP = "127.0.0.1";
     private static final long VNPAY_RETRY_WINDOW_HOURS = 24;
+    private static final Set<OrderStatus> REORDERABLE_ORDER_STATUSES = EnumSet.of(
+            OrderStatus.delivered,
+            OrderStatus.completed,
+            OrderStatus.cancelled,
+            OrderStatus.returned,
+            OrderStatus.payment_failed
+    );
 
     private final OrderRepository orderRepository;
     private final OrderItemRepository orderItemRepository;
@@ -1142,6 +1150,188 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
         orderStatusHistoryRepository.save(history);
 
         log.info("Đã tự động hết hạn đơn VNPay #{} sau 15 phút chờ thanh toán và hoàn trả tồn kho.", lockedOrder.getOrderCode());
+    }
+
+    @Override
+    @Transactional
+    public ReorderResponse reorderMyOrder(String email, String orderCode) {
+        User user = getUserByEmail(email);
+
+        // Chống IDOR: chỉ truy vấn đúng đơn hàng thuộc về chính chủ tài khoản đang đăng nhập
+        Order order = orderRepository.findByOrderCodeAndUserId(orderCode, user.getId())
+                .orElseThrow(() -> new AppException("Không tìm thấy đơn hàng #" + orderCode, HttpStatus.NOT_FOUND));
+
+        // Chỉ cho phép mua lại với các đơn đã kết thúc / thanh toán thất bại để tránh trùng lặp với đơn đang xử lý
+        if (order.getStatus() == null || !REORDERABLE_ORDER_STATUSES.contains(order.getStatus())) {
+            throw new AppException("Chỉ có thể mua lại đơn hàng đã giao, hoàn tất, đã hủy, đã trả hàng hoặc thanh toán thất bại.", HttpStatus.BAD_REQUEST);
+        }
+
+        List<OrderItem> orderItems = orderItemRepository.findByOrderId(order.getId());
+        if (orderItems == null || orderItems.isEmpty()) {
+            throw new AppException("Đơn hàng #" + orderCode + " không có sản phẩm nào để mua lại.", HttpStatus.BAD_REQUEST);
+        }
+
+        int addedCount = 0;
+        int selectedExistingCount = 0;
+        List<String> addedItems = new ArrayList<>();
+        List<String> skippedItems = new ArrayList<>();
+        List<String> adjustedItems = new ArrayList<>();
+
+        for (OrderItem item : orderItems) {
+            ReorderItemOutcome outcome = processSingleReorderItem(user, item, addedItems, skippedItems, adjustedItems);
+            if (outcome == ReorderItemOutcome.ADDED_OR_INCREMENTED) {
+                addedCount++;
+            } else if (outcome == ReorderItemOutcome.ALREADY_AT_STOCK_CAP) {
+                selectedExistingCount++;
+            }
+        }
+
+        String message = buildReorderMessage(order.getOrderCode(), addedCount, selectedExistingCount, skippedItems, adjustedItems);
+        return ReorderResponse.builder()
+                .orderCode(order.getOrderCode())
+                .addedCount(addedCount)
+                .addedItems(addedItems)
+                .skippedItems(skippedItems)
+                .adjustedItems(adjustedItems)
+                .message(message)
+                .build();
+    }
+
+    private enum ReorderItemOutcome {
+        SKIPPED,
+        ADDED_OR_INCREMENTED,
+        ALREADY_AT_STOCK_CAP
+    }
+
+    /**
+     * Kiểm tra tính khả dụng của từng sản phẩm/biến thể trong đơn cũ và đưa an toàn vào giỏ hàng.
+     */
+    private ReorderItemOutcome processSingleReorderItem(
+            User user,
+            OrderItem item,
+            List<String> addedItems,
+            List<String> skippedItems,
+            List<String> adjustedItems
+    ) {
+        String fallbackLabel = buildReorderItemLabel(item.getProduct(), item.getVariant());
+        if (item.getProduct() == null || item.getProduct().getId() == null) {
+            skippedItems.add(fallbackLabel + " (Không còn tồn tại)");
+            return ReorderItemOutcome.SKIPPED;
+        }
+
+        // Truy vấn bản ghi mới nhất từ DB để đảm bảo trạng thái và tồn kho chính xác tại thời điểm mua lại
+        Product product = productRepository.findById(item.getProduct().getId()).orElse(null);
+        if (product == null || "discontinued".equalsIgnoreCase(product.getStatus())) {
+            skippedItems.add(fallbackLabel + " (Ngừng kinh doanh)");
+            return ReorderItemOutcome.SKIPPED;
+        }
+
+        ProductVariant variant = null;
+        if (item.getVariant() != null && item.getVariant().getId() != null) {
+            variant = productVariantRepository.findById(item.getVariant().getId()).orElse(null);
+            if (variant == null
+                    || variant.getProduct() == null
+                    || !variant.getProduct().getId().equals(product.getId())
+                    || variant.getStatus() == ProductVariantStatus.DISCONTINUED) {
+                skippedItems.add(buildReorderItemLabel(product, item.getVariant()) + " (Phân loại ngừng kinh doanh)");
+                return ReorderItemOutcome.SKIPPED;
+            }
+        } else {
+            // Nếu trước đây sản phẩm chưa có biến thể nhưng hiện tại đã chia phân loại mới -> bỏ qua để khách tự chọn đúng size/màu
+            List<ProductVariant> existingVariants = productVariantRepository.findByProductId(product.getId());
+            if (existingVariants != null && !existingVariants.isEmpty()) {
+                skippedItems.add(product.getName() + " (Sản phẩm đã cập nhật phân loại mới)");
+                return ReorderItemOutcome.SKIPPED;
+            }
+        }
+
+        String itemLabel = buildReorderItemLabel(product, variant);
+        int availableStock = resolveAvailableStock(product, variant);
+        if (availableStock <= 0) {
+            skippedItems.add(itemLabel + " (Hết hàng)");
+            return ReorderItemOutcome.SKIPPED;
+        }
+
+        int requestedQty = (item.getQuantity() != null && item.getQuantity() > 0) ? item.getQuantity() : 1;
+        Optional<CartItem> existingCartOpt = (variant != null)
+                ? cartItemRepository.findByUserIdAndProductIdAndVariantId(user.getId(), product.getId(), variant.getId())
+                : cartItemRepository.findByUserIdAndProductIdAndVariantIsNull(user.getId(), product.getId());
+
+        int currentCartQty = existingCartOpt.map(CartItem::getQuantity).orElse(0);
+        int remainingCapacity = Math.max(0, availableStock - currentCartQty);
+
+        if (remainingCapacity == 0) {
+            // Nếu giỏ hàng đã có đủ tối đa tồn kho hiện có, bật sẵn chọn để khách thanh toán ngay
+            existingCartOpt.ifPresent(cartItem -> {
+                cartItem.setIsSelected(true);
+                cartItemRepository.save(cartItem);
+            });
+            adjustedItems.add(itemLabel + " (Đã đạt mức tồn kho tối đa " + availableStock + " trong giỏ)");
+            return ReorderItemOutcome.ALREADY_AT_STOCK_CAP;
+        }
+
+        int actualAddQty = Math.min(requestedQty, remainingCapacity);
+        if (actualAddQty < requestedQty) {
+            adjustedItems.add(itemLabel + " (Thêm " + actualAddQty + "/" + requestedQty + " do giới hạn tồn kho)");
+        } else {
+            addedItems.add(itemLabel + " (x" + actualAddQty + ")");
+        }
+
+        final ProductVariant resolvedVariant = variant;
+        CartItem cartItem = existingCartOpt.orElseGet(() -> CartItem.builder()
+                .user(user)
+                .product(product)
+                .variant(resolvedVariant)
+                .quantity(0)
+                .isSelected(true)
+                .build());
+
+        cartItem.setQuantity(currentCartQty + actualAddQty);
+        cartItem.setIsSelected(true);
+        cartItemRepository.save(cartItem);
+        return ReorderItemOutcome.ADDED_OR_INCREMENTED;
+    }
+
+    private int resolveAvailableStock(Product product, ProductVariant variant) {
+        if (variant != null) {
+            return variant.getStockQuantity() != null ? variant.getStockQuantity() : 0;
+        }
+        return product.getStock() != null ? product.getStock() : 0;
+    }
+
+    private String buildReorderItemLabel(Product product, ProductVariant variant) {
+        String baseName = (product != null && product.getName() != null && !product.getName().isBlank())
+                ? product.getName()
+                : "Sản phẩm";
+        if (variant == null) {
+            return baseName;
+        }
+        String summary = com.web.ap_sports.util.VariantAttributeUtil.buildSummary(
+                variant.getAttributes(),
+                variant.getColor(),
+                variant.getSize(),
+                variant.getSku()
+        );
+        return (summary != null && !summary.isBlank()) ? baseName + " (" + summary + ")" : baseName;
+    }
+
+    private String buildReorderMessage(
+            String orderCode,
+            int addedCount,
+            int selectedExistingCount,
+            List<String> skippedItems,
+            List<String> adjustedItems
+    ) {
+        if (addedCount == 0 && selectedExistingCount == 0) {
+            return "Không thể mua lại đơn #" + orderCode + " do các sản phẩm hiện đã hết hàng hoặc ngừng kinh doanh.";
+        }
+        if (addedCount > 0 && skippedItems.isEmpty() && adjustedItems.isEmpty()) {
+            return "Đã thêm toàn bộ " + addedCount + " sản phẩm từ đơn #" + orderCode + " vào giỏ hàng.";
+        }
+        if (addedCount > 0) {
+            return "Đã thêm " + addedCount + " mặt hàng từ đơn #" + orderCode + " vào giỏ (một số món được điều chỉnh theo tồn kho hoặc bỏ qua do hết hàng).";
+        }
+        return "Các sản phẩm khả dụng trong đơn #" + orderCode + " đã đạt mức tối đa trong giỏ hàng và được chọn sẵn để thanh toán.";
     }
 
     private User getUserByEmail(String email) {

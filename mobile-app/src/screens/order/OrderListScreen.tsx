@@ -18,6 +18,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
 import { OrderListTabs } from '../../components/order/OrderListTabs';
 import { OrderCard } from '../../components/order/OrderCard';
+import { ReorderResultModal } from '../../components/order/ReorderResultModal';
 import { RequireLoginView } from '../../components/common/RequireLoginView';
 import { HomeHeader } from '../../components/home/HomeHeader';
 
@@ -41,6 +42,11 @@ export const OrderListScreen: React.FC = () => {
     refreshing,
     onRefresh,
     getStatusBadge,
+    reorderingCode,
+    reorderModalState,
+    canReorder,
+    handleReorder,
+    handleCloseReorderModal,
   } = useCustomerOrders();
 
   if (!isAuthenticated) {
@@ -117,6 +123,9 @@ export const OrderListScreen: React.FC = () => {
             <OrderCard
               order={item}
               badge={getStatusBadge(item.status)}
+              canReorder={canReorder(item)}
+              reordering={reorderingCode === item.orderCode}
+              onReorder={() => handleReorder(item.orderCode)}
               onPress={() =>
                 navigation.navigate('OrderDetail', {
                   orderCode: item.orderCode,
@@ -127,6 +136,23 @@ export const OrderListScreen: React.FC = () => {
           )}
         />
       )}
+
+      <ReorderResultModal
+        visible={reorderModalState.visible}
+        orderCode={reorderModalState.orderCode}
+        summaryMessage={reorderModalState.summaryMessage}
+        addedItems={reorderModalState.addedItems}
+        adjustedItems={reorderModalState.adjustedItems}
+        skippedItems={reorderModalState.skippedItems}
+        hasUsableCartItem={reorderModalState.hasUsableCartItem}
+        statusVariant={reorderModalState.statusVariant}
+        errorMessage={reorderModalState.errorMessage}
+        onClose={handleCloseReorderModal}
+        onGoToCart={() => {
+          handleCloseReorderModal();
+          navigation.navigate('MainTabs', { screen: 'CartTab' });
+        }}
+      />
     </View>
   );
 };

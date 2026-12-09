@@ -1,5 +1,5 @@
 import { apiClient } from '../services/apiClient';
-import { ApiResponse, CartItem, Order } from '../types';
+import { ApiResponse, CartItem, Order, ReorderResponse } from '../types';
 
 export const customerOrderController = {
   /**
@@ -89,6 +89,16 @@ export const customerOrderController = {
     const res = await apiClient.put<ApiResponse<Order>>(`/customer/orders/${orderCode}/cancel`, {
       reason,
     });
+    return res.data;
+  },
+
+  /**
+   * Mua lại các sản phẩm từ đơn hàng cũ vào giỏ hàng hiện tại trên Mobile App
+   */
+  async reorderOrder(orderCode: string): Promise<ApiResponse<ReorderResponse>> {
+    const res = await apiClient.post<ApiResponse<ReorderResponse>>(
+      `/customer/orders/${encodeURIComponent(orderCode)}/reorder`
+    );
     return res.data;
   },
 };

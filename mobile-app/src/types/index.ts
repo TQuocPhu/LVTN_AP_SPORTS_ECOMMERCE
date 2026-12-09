@@ -84,6 +84,8 @@ export interface Product {
   reviewsCount?: number;
   totalSold?: number;
   isFeatured?: boolean;
+  weight?: number;
+  specifications?: Record<string, string>;
 }
 
 export interface CartItem {
@@ -123,10 +125,25 @@ export type OrderStatus =
   | 'pending'
   | 'confirmed'
   | 'processing'
+  | 'shipped'
   | 'shipping'
   | 'delivered'
   | 'completed'
-  | 'cancelled';
+  | 'cancelled'
+  | 'returned'
+  | 'payment_failed';
+
+/**
+ * Kết quả trả về khi thực hiện mua lại đơn hàng cũ trên Mobile App.
+ */
+export interface ReorderResponse {
+  orderCode: string;
+  addedCount: number;
+  addedItems: string[];
+  skippedItems: string[];
+  adjustedItems: string[];
+  message: string;
+}
 
 export interface Order {
   id: number;

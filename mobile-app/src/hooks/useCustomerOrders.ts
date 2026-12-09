@@ -1,7 +1,8 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { customerOrderController } from '../controllers/customer-order-controller';
-import { Order, OrderStatus } from '../types';
+import { Order, OrderStatus, ReorderResponse } from '../types';
 import { useAuth } from '../context/AuthContext';
+import { useCart } from '../context/CartContext';
 import { subscribeOrderRealtime } from '../services/orderRealtimeSocket';
 import {
   getMobileOrderStatusBadge,
@@ -25,12 +26,36 @@ export const STATUS_TABS: StatusTab[] = [
 
 export const useCustomerOrders = () => {
   const { isAuthenticated } = useAuth();
+  const { refreshCart } = useCart();
   const [activeTab, setActiveTab] = useState<string>('ALL');
   const [paymentMethod, setPaymentMethod] = useState<string>('ALL');
   const [paymentStatus, setPaymentStatus] = useState<string>('ALL');
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState<boolean>(isAuthenticated);
   const [refreshing, setRefreshing] = useState<boolean>(false);
+  const [reorderingCode, setReorderingCode] = useState<string | null>(null);
+  const isReorderingRef = useRef<boolean>(false);
+  const [reorderModalState, setReorderModalState] = useState<{
+    visible: boolean;
+    orderCode: string;
+    summaryMessage?: string;
+    addedItems: string[];
+    adjustedItems: string[];
+    skippedItems: string[];
+    hasUsableCartItem: boolean;
+    statusVariant: 'error' | 'warning' | 'success';
+    errorMessage: string | null;
+  }>({
+    visible: false,
+    orderCode: '',
+    summaryMessage: undefined,
+    addedItems: [],
+    adjustedItems: [],
+    skippedItems: [],
+    hasUsableCartItem: false,
+    statusVariant: 'success',
+    errorMessage: null,
+  });
 
   const fetchOrders = useCallback(async () => {
     if (!isAuthenticated) {
@@ -112,6 +137,95 @@ export const useCustomerOrders = () => {
     return getMobileOrderStatusBadge(status);
   }, []);
 
+  /**
+   * Kiểm tra đơn hàng có đủ điều kiện hiển thị nút "Mua lại" trên Mobile hay không
+   */
+  const canReorder = useCallback((order: Order): boolean => {
+    const status = String(order?.status || '').toLowerCase();
+    return ['delivered', 'completed', 'cancelled', 'returned', 'payment_failed'].includes(status);
+  }, []);
+
+  /**
+   * Đóng Modal kết quả Mua lại đơn hàng
+   */
+  const handleCloseReorderModal = useCallback(() => {
+    setReorderModalState((prev) => ({ ...prev, visible: false }));
+  }, []);
+
+  /**
+   * Mua lại toàn bộ sản phẩm của đơn hàng và hiển thị Modal chi tiết từng món
+   */
+  const handleReorder = useCallback(
+    async (orderCode: string) => {
+      if (!orderCode || isReorderingRef.current) return;
+      try {
+        isReorderingRef.current = true;
+        setReorderingCode(orderCode);
+        const res = await customerOrderController.reorderOrder(orderCode);
+        const result = res?.data;
+
+        await refreshCart();
+
+        if (!result) {
+          setReorderModalState({
+            visible: true,
+            orderCode,
+            summaryMessage: undefined,
+            addedItems: [],
+            adjustedItems: [],
+            skippedItems: [],
+            hasUsableCartItem: false,
+            statusVariant: 'error',
+            errorMessage: 'Không nhận được phản hồi mua lại đơn hàng. Vui lòng thử lại.',
+          });
+          return;
+        }
+
+        const addedItems = result.addedItems || [];
+        const adjustedItems = result.adjustedItems || [];
+        const skippedItems = result.skippedItems || [];
+        const hasUsableCartItem = result.addedCount > 0 || adjustedItems.length > 0;
+        const statusVariant = !hasUsableCartItem
+          ? 'error'
+          : adjustedItems.length > 0 || skippedItems.length > 0
+          ? 'warning'
+          : 'success';
+
+        setReorderModalState({
+          visible: true,
+          orderCode: result.orderCode || orderCode,
+          summaryMessage: result.message,
+          addedItems,
+          adjustedItems,
+          skippedItems,
+          hasUsableCartItem,
+          statusVariant,
+          errorMessage: null,
+        });
+      } catch (err: any) {
+        const msg =
+          err?.response?.data?.message ||
+          err?.message ||
+          'Không thể mua lại đơn hàng này lúc này.';
+        setReorderModalState({
+          visible: true,
+          orderCode,
+          summaryMessage: undefined,
+          addedItems: [],
+          adjustedItems: [],
+          skippedItems: [],
+          hasUsableCartItem: false,
+          statusVariant: 'error',
+          errorMessage: msg,
+        });
+      } finally {
+        isReorderingRef.current = false;
+        setReorderingCode(null);
+      }
+    },
+    [refreshCart]
+  );
+
   return {
     activeTab,
     setActiveTab,
@@ -127,5 +241,10 @@ export const useCustomerOrders = () => {
     refreshing,
     onRefresh,
     getStatusBadge,
+    reorderingCode,
+    reorderModalState,
+    canReorder,
+    handleReorder,
+    handleCloseReorderModal,
   };
 };

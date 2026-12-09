@@ -1,6 +1,6 @@
 import { apiClient } from '@/services/api/client';
 import { ApiResponse } from '@/types/api';
-import { OrderResponse } from '@/types/order';
+import { OrderResponse, ReorderResponse } from '@/types/order';
 
 export interface PaginatedOrdersResponse {
   content: OrderResponse[];
@@ -94,6 +94,21 @@ export const customerOrderController = {
   async completeMyOrder(orderCode: string): Promise<ApiResponse<OrderResponse>> {
     return apiClient.put<ApiResponse<OrderResponse>>(
       `/customer/orders/${encodeURIComponent(orderCode)}/complete`
+    );
+  },
+
+  /**
+   * Mua lại các sản phẩm từ đơn hàng cũ vào giỏ hàng hiện tại.
+   * Tắt auto-toast của apiClient để hook `useCustomerOrders` tự hiển thị duy nhất 1 thông báo chi tiết.
+   */
+  async reorderMyOrder(orderCode: string): Promise<ApiResponse<ReorderResponse>> {
+    return apiClient.post<ApiResponse<ReorderResponse>>(
+      `/customer/orders/${encodeURIComponent(orderCode)}/reorder`,
+      undefined,
+      {
+        showSuccessToast: false,
+        suppressErrorToast: true,
+      }
     );
   },
 };

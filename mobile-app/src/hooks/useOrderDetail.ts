@@ -1,7 +1,8 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { appAlert } from '../context/AlertContext';
+import { useCart } from '../context/CartContext';
 import { customerOrderController } from '../controllers/customer-order-controller';
-import { DeliveryReview, Order } from '../types';
+import { DeliveryReview, Order, ReorderResponse } from '../types';
 import { subscribeOrderRealtime } from '../services/orderRealtimeSocket';
 import {
   getMobileOrderStatusBadge,
@@ -10,9 +11,33 @@ import {
 } from '../constants/order-status';
 
 export const useOrderDetail = (orderIdentifier: string) => {
+  const { refreshCart } = useCart();
   const [order, setOrder] = useState<Order | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [actionLoading, setActionLoading] = useState<boolean>(false);
+  const [reordering, setReordering] = useState<boolean>(false);
+  const isReorderingRef = useRef<boolean>(false);
+  const [reorderModalState, setReorderModalState] = useState<{
+    visible: boolean;
+    orderCode: string;
+    summaryMessage?: string;
+    addedItems: string[];
+    adjustedItems: string[];
+    skippedItems: string[];
+    hasUsableCartItem: boolean;
+    statusVariant: 'error' | 'warning' | 'success';
+    errorMessage: string | null;
+  }>({
+    visible: false,
+    orderCode: '',
+    summaryMessage: undefined,
+    addedItems: [],
+    adjustedItems: [],
+    skippedItems: [],
+    hasUsableCartItem: false,
+    statusVariant: 'success',
+    errorMessage: null,
+  });
   const [isMapInteracting, setIsMapInteracting] = useState<boolean>(false);
   const [isDeliveryReviewModalOpen, setIsDeliveryReviewModalOpen] = useState<boolean>(false);
 
@@ -117,9 +142,91 @@ export const useOrderDetail = (orderIdentifier: string) => {
   const canReview = !!(order && (order.status === 'delivered' || order.status === 'completed'));
   const canComplete = !!(order && order.status === 'delivered');
   const canCancel = !!(order && (order.status === 'pending' || order.status === 'confirmed'));
+  const canReorder = !!(
+    order &&
+    ['delivered', 'completed', 'cancelled', 'returned', 'payment_failed'].includes(
+      String(order.status || '').toLowerCase()
+    )
+  );
   const orderStatusBadge = getMobileOrderStatusBadge(order?.status);
   const paymentStatusBadge = getMobilePaymentStatusBadge(order?.paymentStatus);
   const paymentMethodLabel = getMobilePaymentMethodLabel(order?.paymentMethod);
+
+  const handleCloseReorderModal = useCallback(() => {
+    setReorderModalState((prev) => ({ ...prev, visible: false }));
+  }, []);
+
+  /**
+   * Mua lại các sản phẩm từ đơn hàng đang xem và mở Modal kết quả chi tiết
+   */
+  const handleReorder = useCallback(async () => {
+    if (!order?.orderCode || isReorderingRef.current) return;
+    const targetCode = order.orderCode;
+    try {
+      isReorderingRef.current = true;
+      setReordering(true);
+      const res = await customerOrderController.reorderOrder(targetCode);
+      const result = res?.data;
+
+      await refreshCart();
+
+      if (!result) {
+        setReorderModalState({
+          visible: true,
+          orderCode: targetCode,
+          summaryMessage: undefined,
+          addedItems: [],
+          adjustedItems: [],
+          skippedItems: [],
+          hasUsableCartItem: false,
+          statusVariant: 'error',
+          errorMessage: 'Không nhận được phản hồi mua lại đơn hàng. Vui lòng thử lại.',
+        });
+        return;
+      }
+
+      const addedItems = result.addedItems || [];
+      const adjustedItems = result.adjustedItems || [];
+      const skippedItems = result.skippedItems || [];
+      const hasUsableCartItem = result.addedCount > 0 || adjustedItems.length > 0;
+      const statusVariant = !hasUsableCartItem
+        ? 'error'
+        : adjustedItems.length > 0 || skippedItems.length > 0
+        ? 'warning'
+        : 'success';
+
+      setReorderModalState({
+        visible: true,
+        orderCode: result.orderCode || targetCode,
+        summaryMessage: result.message,
+        addedItems,
+        adjustedItems,
+        skippedItems,
+        hasUsableCartItem,
+        statusVariant,
+        errorMessage: null,
+      });
+    } catch (err: any) {
+      const msg =
+        err?.response?.data?.message ||
+        err?.message ||
+        'Không thể mua lại đơn hàng này lúc này.';
+      setReorderModalState({
+        visible: true,
+        orderCode: targetCode,
+        summaryMessage: undefined,
+        addedItems: [],
+        adjustedItems: [],
+        skippedItems: [],
+        hasUsableCartItem: false,
+        statusVariant: 'error',
+        errorMessage: msg,
+      });
+    } finally {
+      isReorderingRef.current = false;
+      setReordering(false);
+    }
+  }, [order, refreshCart]);
 
   const handleDeliveryReviewSubmitted = useCallback((review: DeliveryReview) => {
     setOrder((prev) => (prev ? { ...prev, deliveryReview: review } : prev));
@@ -129,6 +236,8 @@ export const useOrderDetail = (orderIdentifier: string) => {
     order,
     loading,
     actionLoading,
+    reordering,
+    reorderModalState,
     isMapInteracting,
     setIsMapInteracting,
     isDeliveryReviewModalOpen,
@@ -137,11 +246,14 @@ export const useOrderDetail = (orderIdentifier: string) => {
     canReview,
     canComplete,
     canCancel,
+    canReorder,
     orderStatusBadge,
     paymentStatusBadge,
     paymentMethodLabel,
     fetchOrderDetail,
     handleCompleteOrder,
     handleCancelOrder,
+    handleReorder,
+    handleCloseReorderModal,
   };
 };

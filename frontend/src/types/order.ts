@@ -93,3 +93,15 @@ export interface VerifyOrderPackRequest {
   scannedItems: ScannedPackItem[];
   note?: string;
 }
+
+/**
+ * Phản hồi từ API mua lại đơn hàng cũ vào giỏ hàng hiện tại.
+ */
+export interface ReorderResponse {
+  orderCode: string;
+  addedCount: number;
+  addedItems: string[];
+  skippedItems: string[];
+  adjustedItems: string[];
+  message: string;
+}

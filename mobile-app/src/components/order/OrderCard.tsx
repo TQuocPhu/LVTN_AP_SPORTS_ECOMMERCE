@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Spacing, BorderRadius, Typography } from '../../config/theme';
 import { Order } from '../../types';
@@ -11,9 +11,19 @@ interface OrderCardProps {
   order: Order;
   badge: { label: string; bg: string; text: string };
   onPress: () => void;
+  canReorder?: boolean;
+  reordering?: boolean;
+  onReorder?: () => void;
 }
 
-export const OrderCard: React.FC<OrderCardProps> = ({ order, badge, onPress }) => {
+export const OrderCard: React.FC<OrderCardProps> = ({
+  order,
+  badge,
+  onPress,
+  canReorder = false,
+  reordering = false,
+  onReorder,
+}) => {
   const { colors } = useTheme();
 
   return (
@@ -56,12 +66,32 @@ export const OrderCard: React.FC<OrderCardProps> = ({ order, badge, onPress }) =
         )}
       </View>
 
-      {/* Footer Total */}
+      {/* Footer Total & Reorder Action */}
       <View style={[styles.footer, { borderTopColor: colors.border }]}>
-        <Text style={[styles.totalLabel, { color: colors.textMuted }]}>Thành tiền:</Text>
-        <Text style={[styles.totalPrice, { color: colors.primary }]}>
-          {formatCurrency(order.finalAmount)}
-        </Text>
+        <View>
+          <Text style={[styles.totalLabel, { color: colors.textMuted }]}>Thành tiền:</Text>
+          <Text style={[styles.totalPrice, { color: colors.primary }]}>
+            {formatCurrency(order.finalAmount)}
+          </Text>
+        </View>
+
+        {canReorder && onReorder && (
+          <TouchableOpacity
+            style={styles.reorderBtn}
+            activeOpacity={0.8}
+            disabled={reordering}
+            onPress={onReorder}
+          >
+            {reordering ? (
+              <ActivityIndicator size="small" color="#ffffff" />
+            ) : (
+              <>
+                <Ionicons name="cart-outline" size={14} color="#ffffff" />
+                <Text style={styles.reorderBtnText}>Mua lại</Text>
+              </>
+            )}
+          </TouchableOpacity>
+        )}
       </View>
     </TouchableOpacity>
   );
@@ -125,10 +155,27 @@ const styles = StyleSheet.create({
   },
   footer: {
     flexDirection: 'row',
-    alignItems: 'baseline',
+    alignItems: 'center',
     justifyContent: 'space-between',
     borderTopWidth: 1,
     paddingTop: Spacing.sm,
+    gap: Spacing.sm,
+  },
+  reorderBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    backgroundColor: '#0284c7',
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 7,
+    borderRadius: BorderRadius.md,
+    minWidth: 88,
+  },
+  reorderBtnText: {
+    color: '#ffffff',
+    fontSize: Typography.sizes.xs,
+    fontWeight: Typography.weights.bold,
   },
   totalLabel: {
     fontSize: Typography.sizes.xs,

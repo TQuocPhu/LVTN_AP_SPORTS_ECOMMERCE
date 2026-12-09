@@ -20,6 +20,7 @@ import { useOrderDetail } from '../../hooks/useOrderDetail';
 import { OrderDetailItems } from '../../components/order/OrderDetailItems';
 import { DeliveryTrackingMap } from '../../components/order/DeliveryTrackingMap';
 import { DeliveryReviewModal } from '../../components/order/DeliveryReviewModal';
+import { ReorderResultModal } from '../../components/order/ReorderResultModal';
 import { useTheme } from '../../context/ThemeContext';
 
 export const OrderDetailScreen: React.FC = () => {
@@ -33,6 +34,8 @@ export const OrderDetailScreen: React.FC = () => {
     order,
     loading,
     actionLoading,
+    reordering,
+    reorderModalState,
     isMapInteracting,
     setIsMapInteracting,
     isDeliveryReviewModalOpen,
@@ -41,11 +44,14 @@ export const OrderDetailScreen: React.FC = () => {
     canReview,
     canComplete,
     canCancel,
+    canReorder,
     orderStatusBadge,
     paymentStatusBadge,
     paymentMethodLabel,
     handleCompleteOrder,
     handleCancelOrder,
+    handleReorder,
+    handleCloseReorderModal,
   } = useOrderDetail(orderIdentifier);
 
   return (
@@ -240,6 +246,24 @@ export const OrderDetailScreen: React.FC = () => {
             </TouchableOpacity>
           )}
 
+          {canReorder && (
+            <TouchableOpacity
+              style={styles.btnReorder}
+              onPress={handleReorder}
+              disabled={reordering}
+              activeOpacity={0.85}
+            >
+              {reordering ? (
+                <ActivityIndicator size="small" color={Colors.white} />
+              ) : (
+                <>
+                  <Ionicons name="cart-outline" size={20} color={Colors.white} />
+                  <Text style={styles.btnCompleteText}>Mua Lại Đơn Hàng Này</Text>
+                </>
+              )}
+            </TouchableOpacity>
+          )}
+
           {order.status === 'completed' && !order.deliveryReview && (
             <TouchableOpacity
               style={[styles.btnComplete, { backgroundColor: colors.primary }]}
@@ -328,6 +352,23 @@ export const OrderDetailScreen: React.FC = () => {
           onSuccess={handleDeliveryReviewSubmitted}
         />
       )}
+
+      <ReorderResultModal
+        visible={reorderModalState.visible}
+        orderCode={reorderModalState.orderCode}
+        summaryMessage={reorderModalState.summaryMessage}
+        addedItems={reorderModalState.addedItems}
+        adjustedItems={reorderModalState.adjustedItems}
+        skippedItems={reorderModalState.skippedItems}
+        hasUsableCartItem={reorderModalState.hasUsableCartItem}
+        statusVariant={reorderModalState.statusVariant}
+        errorMessage={reorderModalState.errorMessage}
+        onClose={handleCloseReorderModal}
+        onGoToCart={() => {
+          handleCloseReorderModal();
+          navigation.navigate('MainTabs', { screen: 'CartTab' });
+        }}
+      />
     </View>
   );
 };
@@ -483,6 +524,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: '#16a34a',
+    paddingVertical: Spacing.md,
+    borderRadius: BorderRadius.lg,
+    gap: Spacing.xs,
+    marginTop: Spacing.xs,
+  },
+  btnReorder: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#0284c7',
     paddingVertical: Spacing.md,
     borderRadius: BorderRadius.lg,
     gap: Spacing.xs,

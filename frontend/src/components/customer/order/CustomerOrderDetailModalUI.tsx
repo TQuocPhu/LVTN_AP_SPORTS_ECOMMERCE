@@ -6,6 +6,7 @@ import {
   X,
   Eye,
   ShoppingBag,
+  ShoppingCart,
   Warehouse,
   MapPin,
   CreditCard,
@@ -25,6 +26,7 @@ import {
   Check,
   Truck,
   MessageSquare,
+  Printer,
 } from 'lucide-react';
 import { OrderResponse, OrderItem } from '@/types/order';
 import { STORE_LOCATION_CONSTANTS } from '@/constants/location-constants';
@@ -41,6 +43,10 @@ interface CustomerOrderDetailModalUIProps {
   canRetryVNPay?: boolean;
   retryingVNPay?: boolean;
   onRetryVNPay?: (orderCode: string) => void;
+  canReorder?: boolean;
+  reordering?: boolean;
+  onReorder?: (orderCode: string) => void;
+  onOpenInvoice?: (order: OrderResponse) => void;
   onClose: () => void;
   onOpenActionModal: (type: 'cancel' | 'return' | 'complete', order: OrderResponse) => void;
   onOpenReviewModal?: (item: OrderItemToReview) => void;
@@ -56,6 +62,10 @@ export function CustomerOrderDetailModalUI({
   canRetryVNPay = false,
   retryingVNPay = false,
   onRetryVNPay,
+  canReorder = false,
+  reordering = false,
+  onReorder,
+  onOpenInvoice,
   onClose,
   onOpenActionModal,
   onOpenReviewModal,
@@ -578,8 +588,20 @@ export function CustomerOrderDetailModalUI({
             isReturnable ||
             currentStatus === 'delivered' ||
             (currentStatus === 'completed' && !order.deliveryReview && Boolean(onOpenDeliveryReviewModal)) ||
-            canRetryVNPay) && (
+            canRetryVNPay ||
+            (canReorder && Boolean(onReorder)) ||
+            Boolean(onOpenInvoice)) && (
             <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap justify-end gap-2">
+              {onOpenInvoice && (
+                <button
+                  type="button"
+                  onClick={() => onOpenInvoice(order)}
+                  className="flex items-center gap-1.5 px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs shadow-xs transition-all cursor-pointer"
+                >
+                  <Printer className="w-4 h-4" />
+                  <span>In Hóa Đơn (B300 / A4)</span>
+                </button>
+              )}
               {canRetryVNPay && onRetryVNPay && (
                 <button
                   type="button"
@@ -591,6 +613,18 @@ export function CustomerOrderDetailModalUI({
                   <span>
                     {retryingVNPay ? 'Đang Khởi Tạo VNPay...' : 'Thanh Toán Lại Bằng VNPay'}
                   </span>
+                </button>
+              )}
+
+              {canReorder && onReorder && (
+                <button
+                  type="button"
+                  disabled={reordering}
+                  onClick={() => onReorder(order.orderCode)}
+                  className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 dark:bg-sky-500 dark:hover:bg-sky-600 text-white font-bold text-xs shadow-sm transition-all cursor-pointer disabled:opacity-50"
+                >
+                  <ShoppingCart className="w-4 h-4" />
+                  <span>{reordering ? 'Đang Thêm Vào Giỏ...' : 'Mua Lại Đơn Này'}</span>
                 </button>
               )}
 

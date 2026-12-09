@@ -1,11 +1,13 @@
-import { useState, useEffect, useCallback } from 'react';
-import { OrderResponse } from '@/types/order';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { useRouter } from 'next/navigation';
+import { OrderResponse, ReorderResponse } from '@/types/order';
 import { DeliveryReview } from '@/types/delivery-review';
 import { customerOrderController } from '@/controllers/customer-order-controller';
 import { orderController } from '@/controllers/order-controller';
 import { useCart } from '@/context/CartContext';
 import { useRequireCustomerAuth } from '@/hooks/useRequireCustomerAuth';
 import { useDebouncedSearch } from '@/hooks/useDebouncedSearch';
+import { useOrderInvoiceModal } from '@/hooks/useOrderInvoiceModal';
 import { calculateRealTimeProgress } from '@/utils/logistics-sync';
 import { calculateOrderDistanceKm } from '@/utils/geo-distance';
 import { canRetryVNPayOrder } from '@/utils/vnpay-retry';
@@ -30,7 +32,9 @@ export type CustomerOrderStatusTab =
 
 export function useCustomerOrders() {
   useRequireCustomerAuth();
+  const router = useRouter();
   const { refreshCart } = useCart();
+  const invoiceModal = useOrderInvoiceModal();
   const [orders, setOrders] = useState<OrderResponse[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [activeTab, setActiveTab] = useState<CustomerOrderStatusTab>('ALL');
@@ -49,6 +53,31 @@ export function useCustomerOrders() {
   const [updatingCode, setUpdatingCode] = useState<string | null>(null);
   // Mã đơn hàng đang khởi tạo lại liên kết thanh toán VNPay (chống bấm trùng)
   const [retryingCode, setRetryingCode] = useState<string | null>(null);
+  // Mã đơn hàng đang thực hiện mua lại vào giỏ hàng (chống bấm trùng)
+  const [reorderingCode, setReorderingCode] = useState<string | null>(null);
+  const isReorderingRef = useRef<boolean>(false);
+  // Trạng thái Modal tóm tắt chi tiết kết quả Mua lại đơn hàng (thay cho toastr)
+  const [reorderModalState, setReorderModalState] = useState<{
+    isOpen: boolean;
+    orderCode: string;
+    result: ReorderResponse | null;
+    errorMessage: string | null;
+    addedItems: string[];
+    adjustedItems: string[];
+    skippedItems: string[];
+    hasUsableCartItem: boolean;
+    statusVariant: 'error' | 'warning' | 'success';
+  }>({
+    isOpen: false,
+    orderCode: '',
+    result: null,
+    errorMessage: null,
+    addedItems: [],
+    adjustedItems: [],
+    skippedItems: [],
+    hasUsableCartItem: false,
+    statusVariant: 'success',
+  });
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   // Modal xác nhận hủy / trả hàng / hoàn tất đơn
@@ -268,6 +297,110 @@ export function useCustomerOrders() {
     });
   }, []);
 
+  /**
+   * Kiểm tra đơn hàng có đủ điều kiện hiển thị nút "Mua Lại" hay không
+   * (Đồng bộ Backend: delivered, completed, cancelled, returned, payment_failed)
+   */
+  const canReorder = useCallback((order: OrderResponse): boolean => {
+    const status = order?.status?.toLowerCase() || '';
+    return (
+      ['delivered', 'completed', 'cancelled', 'returned', 'payment_failed'].includes(status) &&
+      Array.isArray(order.items) &&
+      order.items.length > 0
+    );
+  }, []);
+
+  /**
+   * Đóng Modal kết quả Mua lại đơn hàng
+   */
+  const handleCloseReorderModal = useCallback(() => {
+    setReorderModalState((prev) => ({ ...prev, isOpen: false }));
+  }, []);
+
+  /**
+   * Điều hướng sang Giỏ hàng từ Modal kết quả Mua lại
+   */
+  const handleGoToCartFromReorder = useCallback(() => {
+    setReorderModalState((prev) => ({ ...prev, isOpen: false }));
+    handleCloseDetailModal();
+    router.push('/cart');
+  }, [handleCloseDetailModal, router]);
+
+  /**
+   * Mua lại toàn bộ sản phẩm còn khả dụng của một đơn hàng cũ và mở 1 Modal tổng hợp chi tiết từng món
+   */
+  const handleReorder = useCallback(
+    async (orderCode: string) => {
+      if (!orderCode || isReorderingRef.current) return;
+      try {
+        isReorderingRef.current = true;
+        setReorderingCode(orderCode);
+        const res = await customerOrderController.reorderMyOrder(orderCode);
+        const result = res?.data;
+
+        // Đồng bộ lại số lượng badge giỏ hàng trên Header ngay lập tức
+        await refreshCart();
+
+        if (!result) {
+          setReorderModalState({
+            isOpen: true,
+            orderCode,
+            result: null,
+            errorMessage: 'Không nhận được phản hồi mua lại đơn hàng. Vui lòng thử lại.',
+            addedItems: [],
+            adjustedItems: [],
+            skippedItems: [],
+            hasUsableCartItem: false,
+            statusVariant: 'error',
+          });
+          return;
+        }
+
+        const addedItems = result.addedItems || [];
+        const adjustedItems = result.adjustedItems || [];
+        const skippedItems = result.skippedItems || [];
+        const hasUsableCartItem = result.addedCount > 0 || adjustedItems.length > 0;
+        const statusVariant = !hasUsableCartItem
+          ? 'error'
+          : adjustedItems.length > 0 || skippedItems.length > 0
+          ? 'warning'
+          : 'success';
+
+        setReorderModalState({
+          isOpen: true,
+          orderCode: result.orderCode || orderCode,
+          result,
+          errorMessage: null,
+          addedItems,
+          adjustedItems,
+          skippedItems,
+          hasUsableCartItem,
+          statusVariant,
+        });
+      } catch (err: any) {
+        const msg =
+          err?.response?.data?.message ||
+          err?.message ||
+          'Không thể mua lại đơn hàng này lúc này.';
+        setReorderModalState({
+          isOpen: true,
+          orderCode,
+          result: null,
+          errorMessage: msg,
+          addedItems: [],
+          adjustedItems: [],
+          skippedItems: [],
+          hasUsableCartItem: false,
+          statusVariant: 'error',
+        });
+      } finally {
+        isReorderingRef.current = false;
+        setReorderingCode(null);
+      }
+    },
+    [refreshCart]
+  );
+
   const handlePaymentMethodChange = useCallback((value: string) => {
     setPaymentMethod(value);
     setPage(0);
@@ -345,6 +478,7 @@ export function useCustomerOrders() {
     isDetailModalOpen,
     updatingCode,
     retryingCode,
+    reorderingCode,
     toastMessage,
     setToastMessage,
     actionModal,
@@ -362,6 +496,12 @@ export function useCustomerOrders() {
     handleDeliveryReviewSuccess,
     canRetryVNPay,
     handleRetryVNPay,
+    canReorder,
+    handleReorder,
+    reorderModalState,
+    handleCloseReorderModal,
+    handleGoToCartFromReorder,
+    invoiceModal,
     startDate,
     setStartDate,
     endDate,
