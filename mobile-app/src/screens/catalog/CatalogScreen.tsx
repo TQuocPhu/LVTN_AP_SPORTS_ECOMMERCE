@@ -16,9 +16,12 @@ import { Spacing, Typography } from '../../config/theme';
 import { useCatalog } from '../../hooks/useCatalog';
 import { useTheme } from '../../context/ThemeContext';
 import { CatalogSearchBar } from '../../components/catalog/CatalogSearchBar';
+import { RecentSearchDropdown } from '../../components/catalog/RecentSearchDropdown';
 import { CatalogCategoryPills } from '../../components/catalog/CatalogCategoryPills';
 import { HomeHeader } from '../../components/home/HomeHeader';
 import { ProductCard } from '../../components/product/ProductCard';
+import { CompareFloatingBar } from '../../components/product/CompareFloatingBar';
+import { ProductCompareModal } from '../../components/product/ProductCompareModal';
 
 export const CatalogScreen: React.FC = () => {
   const insets = useSafeAreaInsets();
@@ -31,24 +34,43 @@ export const CatalogScreen: React.FC = () => {
     products,
     selectedCategory,
     keyword,
+    filteredRecentSearches,
+    isSearchFocused,
     loading,
     refreshing,
     onRefresh,
     handleSelectCategory,
     handleSearchChange,
     handleClearSearch,
+    handleSearchFocus,
+    handleCloseSearchHistory,
+    handleSubmitSearch,
+    handleSelectRecentKeyword,
+    handleRemoveRecentKeyword,
+    handleClearAllRecent,
+    compareStore,
   } = useCatalog(route.params?.categorySlug, route.params?.keyword);
 
   return (
     <View style={[styles.container, { paddingTop: insets.top, backgroundColor: colors.background }]}>
       <HomeHeader />
 
-      {/* Search Bar */}
+      {/* Search Bar & Google-style Recent Searches Dropdown */}
       <View style={[styles.header, { backgroundColor: colors.card, borderBottomColor: colors.border }]}>
         <CatalogSearchBar
           keyword={keyword}
           onChangeText={handleSearchChange}
           onClear={handleClearSearch}
+          onFocus={handleSearchFocus}
+          onSubmitEditing={handleSubmitSearch}
+        />
+        <RecentSearchDropdown
+          visible={isSearchFocused}
+          items={filteredRecentSearches}
+          onSelectKeyword={handleSelectRecentKeyword}
+          onRemoveKeyword={handleRemoveRecentKeyword}
+          onClearAll={handleClearAllRecent}
+          onClose={handleCloseSearchHistory}
         />
       </View>
 
@@ -83,6 +105,7 @@ export const CatalogScreen: React.FC = () => {
           columnWrapperStyle={styles.columnWrapper}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
+          onScrollBeginDrag={handleCloseSearchHistory}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -94,6 +117,8 @@ export const CatalogScreen: React.FC = () => {
           renderItem={({ item }) => (
             <ProductCard
               product={item}
+              isInCompare={compareStore.isInCompare(item.id)}
+              onToggleCompare={() => compareStore.handleToggleCompare(item)}
               onPress={() =>
                 navigation.navigate('ProductDetail', {
                   slug: item.slug,
@@ -104,6 +129,31 @@ export const CatalogScreen: React.FC = () => {
           )}
         />
       )}
+
+      <CompareFloatingBar
+        itemCount={compareStore.compareItems.length}
+        namesPreview={compareStore.compareNamesPreview}
+        maxItems={compareStore.maxCompareItems}
+        onOpenModal={compareStore.openCompareModal}
+        onClearAll={compareStore.handleClearCompareAll}
+      />
+
+      <ProductCompareModal
+        visible={compareStore.isModalVisible}
+        items={compareStore.compareDisplayItems}
+        loadingDetails={compareStore.loadingDetails}
+        specRows={compareStore.specRows}
+        onRemoveItem={compareStore.handleRemoveCompareItem}
+        onClearAll={compareStore.handleClearCompareAll}
+        onSelectProduct={(selected) => {
+          compareStore.closeCompareModal();
+          navigation.navigate('ProductDetail', {
+            slug: selected.slug,
+            initialProduct: selected,
+          });
+        }}
+        onClose={compareStore.closeCompareModal}
+      />
     </View>
   );
 };

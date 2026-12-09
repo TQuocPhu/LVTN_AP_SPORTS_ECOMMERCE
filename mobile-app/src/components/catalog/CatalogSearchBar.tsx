@@ -8,12 +8,16 @@ interface CatalogSearchBarProps {
   keyword: string;
   onChangeText: (text: string) => void;
   onClear: () => void;
+  onFocus?: () => void;
+  onSubmitEditing?: () => void;
 }
 
 export const CatalogSearchBar: React.FC<CatalogSearchBarProps> = ({
   keyword,
   onChangeText,
   onClear,
+  onFocus,
+  onSubmitEditing,
 }) => {
   const { colors } = useTheme();
 
@@ -34,6 +38,8 @@ export const CatalogSearchBar: React.FC<CatalogSearchBarProps> = ({
         placeholderTextColor={colors.textMuted}
         value={keyword}
         onChangeText={onChangeText}
+        onFocus={onFocus}
+        onSubmitEditing={onSubmitEditing}
         returnKeyType="search"
       />
       {keyword.length > 0 && (
