@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { AlertCircle, ArrowLeft } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Scale } from 'lucide-react';
 import PageHeaderBanner from '@/components/ui/PageHeaderBanner';
 import { CustomerProductCard } from '@/components/customer/product/CustomerProductCard';
 import { useProductDetail } from '@/hooks/useProductDetail';
@@ -14,6 +14,7 @@ import { ProductMainInfo } from './ProductMainInfo';
 import { ProductStickyBuyBox } from './ProductStickyBuyBox';
 import { ProductDescriptionTab } from './ProductDescriptionTab';
 import { ProductSpecificationsTab } from './ProductSpecificationsTab';
+import { ProductRecentlyViewedSection } from './ProductRecentlyViewedSection';
 
 interface ProductDetailContentUIProps {
   slug: string;
@@ -49,6 +50,7 @@ export default function ProductDetailContentUI({ slug }: ProductDetailContentUIP
     totalPrice,
     effectiveStock,
     isOutOfStock,
+    isInCompare,
     handleAttributeSelect,
     handleColorSelect,
     handleSizeSelect,
@@ -56,6 +58,7 @@ export default function ProductDetailContentUI({ slug }: ProductDetailContentUIP
     handleQuantityChange,
     handleAddToCart,
     handleBuyNow,
+    handleCompareToggle,
     reviewsData,
   } = useProductDetail(slug);
 
@@ -165,7 +168,7 @@ export default function ProductDetailContentUI({ slug }: ProductDetailContentUIP
           </div>
 
           {/* BOX ĐẶT HÀNG STICKY NHỎ GỌN (3 COLS SIDEBAR) */}
-          <div className="lg:col-span-3 lg:sticky lg:top-24">
+          <div className="lg:col-span-3 lg:sticky lg:top-24 space-y-3">
             <ProductStickyBuyBox
               productId={product.id}
               productName={product.name}
@@ -186,6 +189,21 @@ export default function ProductDetailContentUI({ slug }: ProductDetailContentUIP
               onAddToCart={handleAddToCart}
               onBuyNow={handleBuyNow}
             />
+
+            <button
+              type="button"
+              onClick={handleCompareToggle}
+              className={`w-full py-3 px-4 rounded-2xl border font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                isInCompare
+                  ? 'bg-orange-50 dark:bg-orange-950/40 border-orange-500 text-orange-600 dark:text-orange-400'
+                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:border-orange-500/60 hover:text-orange-600 dark:hover:text-orange-400'
+              }`}
+            >
+              <Scale className="w-4 h-4" />
+              <span>
+                {isInCompare ? 'Đã Chọn So Sánh (Bấm Để Gỡ)' : 'Thêm Vào So Sánh Thông Số'}
+              </span>
+            </button>
           </div>
         </section>
 
@@ -256,6 +274,11 @@ export default function ProductDetailContentUI({ slug }: ProductDetailContentUIP
             </div>
           </section>
         )}
+
+        {/* ========================================================================= */}
+        {/* 5. LƯỚI SẢN PHẨM BẠN VỪA XEM (TỰ ẨN NẾU CHƯA CÓ LỊCH SỬ XEM KHÁC)         */}
+        {/* ========================================================================= */}
+        <ProductRecentlyViewedSection currentProductId={product.id} />
       </main>
     </div>
   );

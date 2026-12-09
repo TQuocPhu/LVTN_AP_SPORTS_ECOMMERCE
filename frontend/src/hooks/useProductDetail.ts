@@ -5,7 +5,9 @@ import { productController } from "@/controllers/product-controller";
 import { Product, ProductDetail, ProductVariant } from "@/types/product";
 import { useCart } from "@/hooks/useCart";
 import { useProductReviews } from "@/hooks/useProductReviews";
+import { useProductCompare } from "@/hooks/useProductCompare";
 import { toast } from "sonner";
+import { recordRecentlyViewedProduct } from "@/utils/recently-viewed";
 
 export interface UseProductDetailReturn {
   product: ProductDetail | null;
@@ -27,7 +29,9 @@ export interface UseProductDetailReturn {
   totalPrice: number;
   effectiveStock: number;
   isOutOfStock: boolean;
+  isInCompare: boolean;
   reviewsData: ReturnType<typeof useProductReviews>;
+  handleCompareToggle: () => void;
   handleAttributeSelect: (groupName: string, value: string) => void;
   handleColorSelect: (color: string) => void;
   handleSizeSelect: (size: string) => void;
@@ -83,6 +87,7 @@ export function parseVariantAttributes(
  */
 export function useProductDetail(slug: string): UseProductDetailReturn {
   const { addToCart } = useCart();
+  const { isInCompare: checkInCompare, handleToggleCompare } = useProductCompare();
   const [product, setProduct] = useState<ProductDetail | null>(null);
   const [relatedProducts, setRelatedProducts] = useState<Product[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -107,6 +112,9 @@ export function useProductDetail(slug: string): UseProductDetailReturn {
       if (res.data) {
         const prod = res.data;
         setProduct(prod);
+
+        // Ghi nhận sản phẩm vừa xem vào lịch sử localStorage của Khách hàng
+        recordRecentlyViewedProduct(prod);
 
         // Thiết lập danh sách tất cả ảnh (mainImage + images trong biến thể)
         const imageList: string[] = [];
@@ -375,6 +383,12 @@ export function useProductDetail(slug: string): UseProductDetailReturn {
 
   // Quản lý Reviews & Đánh giá sao của sản phẩm hoàn toàn trong Hook
   const reviewsData = useProductReviews(product?.id);
+  const isInCompare = checkInCompare(product?.id);
+
+  const handleCompareToggle = useCallback(() => {
+    if (!product) return;
+    handleToggleCompare(product);
+  }, [product, handleToggleCompare]);
 
   return {
     product,
@@ -396,7 +410,9 @@ export function useProductDetail(slug: string): UseProductDetailReturn {
     totalPrice,
     effectiveStock,
     isOutOfStock,
+    isInCompare,
     reviewsData,
+    handleCompareToggle,
     handleAttributeSelect,
     handleColorSelect,
     handleSizeSelect,

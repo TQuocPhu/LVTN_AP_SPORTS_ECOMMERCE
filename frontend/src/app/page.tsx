@@ -6,6 +6,7 @@ import HomeShoppingSteps from '@/components/customer/home/HomeShoppingSteps';
 import HomeFeaturedSportsBanners from '@/components/customer/home/HomeFeaturedSportsBanners';
 import FeaturedProducts from '@/components/customer/home/FeaturedProducts';
 import LatestProducts from '@/components/customer/home/LatestProducts';
+import RecentlyViewedProducts from '@/components/customer/home/RecentlyViewedProducts';
 import HomeBrandStory from '@/components/customer/home/HomeBrandStory';
 import HomeContactBannerSection from '@/components/customer/home/HomeContactBannerSection';
 import HomeFaqSection from '@/components/customer/home/HomeFaqSection';
@@ -47,6 +48,9 @@ export default function HomePage() {
 
       {/* 5. Latest Products Showcase (Trang thiết bị mới nhất từ API) */}
       <LatestProducts />
+
+      {/* 6. Recently Viewed Products Showcase (Sản phẩm khách hàng vừa xem - tự ẩn nếu rỗng) */}
+      <RecentlyViewedProducts />
 
       {/* 4. Quy Trình Mua Sắm Chuẩn Vận Động Viên (4 Bước Tiêu Chuẩn) */}
       <HomeShoppingSteps />

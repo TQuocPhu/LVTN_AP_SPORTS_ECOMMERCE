@@ -1,5 +1,6 @@
 'use client';
 
+import React from 'react';
 import Link from 'next/link';
 import { CustomerProductCard } from '@/components/customer/product/CustomerProductCard';
 import { Product } from '@/types/product';
@@ -15,6 +16,8 @@ interface ProductShowcaseSectionProps {
   loading: boolean;
   skeletonCount?: number;
   accentColor?: 'orange' | 'emerald';
+  /** Thành phần thao tác tùy chọn bên phải tiêu đề (ví dụ: nút Xóa lịch sử xem) */
+  headerAction?: React.ReactNode;
 }
 
 /**
@@ -32,6 +35,7 @@ export function ProductShowcaseSection({
   loading,
   skeletonCount = 8,
   accentColor = 'orange',
+  headerAction,
 }: ProductShowcaseSectionProps) {
   const isEmerald = accentColor === 'emerald';
   const pingClass = isEmerald ? 'bg-emerald-400' : 'bg-orange-400';
@@ -64,13 +68,18 @@ export function ProductShowcaseSection({
               {title}
             </h2>
           </div>
-          <Link
-            href={viewAllHref}
-            className="group mt-4 sm:mt-0 text-sm font-bold text-orange-400 hover:text-orange-500 transition-all uppercase tracking-wider flex items-center gap-1.5"
-          >
-            <span>{viewAllLabel}</span>
-            <span className="transition-transform duration-200 group-hover:translate-x-1">→</span>
-          </Link>
+          <div className="flex items-center gap-4 mt-4 sm:mt-0">
+            {headerAction}
+            {viewAllHref && viewAllLabel && (
+              <Link
+                href={viewAllHref}
+                className="group text-sm font-bold text-orange-400 hover:text-orange-500 transition-all uppercase tracking-wider flex items-center gap-1.5"
+              >
+                <span>{viewAllLabel}</span>
+                <span className="transition-transform duration-200 group-hover:translate-x-1">→</span>
+              </Link>
+            )}
+          </div>
         </div>
 
         {/* Loading Skeleton */}

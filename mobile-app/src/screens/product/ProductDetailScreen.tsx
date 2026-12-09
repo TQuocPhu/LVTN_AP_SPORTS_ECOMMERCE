@@ -11,6 +11,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
+import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../../navigation/types';
 import { Colors, Spacing, BorderRadius, Typography } from '../../config/theme';
 import { formatCurrency } from '../../utils/formatCurrency';
@@ -24,10 +25,11 @@ import { RestockModal } from '../../components/product/RestockModal';
 import { ProductDescriptionSection } from '../../components/product/ProductDescriptionSection';
 import { ProductReviewsSection } from '../../components/product/ProductReviewsSection';
 import { AiSportsAdvisorModal } from '../../components/product/AiSportsAdvisorModal';
+import { ProductCompareModal } from '../../components/product/ProductCompareModal';
 
 export const ProductDetailScreen: React.FC = () => {
   const insets = useSafeAreaInsets();
-  const navigation = useNavigation();
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { colors } = useTheme();
   const route = useRoute<RouteProp<RootStackParamList, 'ProductDetail'>>();
   const { slug, initialProduct } = route.params;
@@ -60,6 +62,7 @@ export const ProductDetailScreen: React.FC = () => {
     subscribingRestock,
     handleAddToCart,
     handleSubscribeRestock,
+    compareStore,
   } = useProductDetail(slug, initialProduct);
 
   const [isAiAdvisorVisible, setIsAiAdvisorVisible] = React.useState(false);
@@ -184,6 +187,57 @@ export const ProductDetailScreen: React.FC = () => {
             <Ionicons name="chevron-forward" size={16} color="#4f46e5" />
           </TouchableOpacity>
 
+          {/* Thanh thao tác So Sánh Sản Phẩm (Tối đa 3 món) */}
+          <View style={styles.compareRow}>
+            <TouchableOpacity
+              style={[
+                styles.compareToggleBtn,
+                {
+                  backgroundColor: compareStore.isInCompare(product.id)
+                    ? colors.primaryMuted
+                    : colors.surface2,
+                  borderColor: compareStore.isInCompare(product.id)
+                    ? colors.primary
+                    : colors.border,
+                },
+              ]}
+              activeOpacity={0.85}
+              onPress={() => compareStore.handleToggleCompare(product)}
+            >
+              <Ionicons
+                name="git-compare-outline"
+                size={15}
+                color={compareStore.isInCompare(product.id) ? colors.primary : colors.textSecondary}
+              />
+              <Text
+                style={[
+                  styles.compareToggleText,
+                  {
+                    color: compareStore.isInCompare(product.id)
+                      ? colors.primary
+                      : colors.textSecondary,
+                  },
+                ]}
+              >
+                {compareStore.isInCompare(product.id)
+                  ? 'Đã thêm so sánh (Gỡ)'
+                  : 'So sánh sản phẩm'}
+              </Text>
+            </TouchableOpacity>
+
+            {compareStore.compareItems.length > 0 && (
+              <TouchableOpacity
+                style={[styles.compareOpenBtn, { backgroundColor: colors.primary }]}
+                activeOpacity={0.85}
+                onPress={compareStore.openCompareModal}
+              >
+                <Text style={styles.compareOpenText}>
+                  Xem bảng ({compareStore.compareItems.length}/3)
+                </Text>
+              </TouchableOpacity>
+            )}
+          </View>
+
           <View style={styles.divider} />
 
           {/* Product Description (Tự động lọc mã HTML sang text định dạng sạch) */}
@@ -259,6 +313,26 @@ export const ProductDetailScreen: React.FC = () => {
         onClose={() => setIsAiAdvisorVisible(false)}
         productSlug={product.slug}
         productName={product.name}
+      />
+
+      {/* Modal Bảng So Sánh Sản Phẩm */}
+      <ProductCompareModal
+        visible={compareStore.isModalVisible}
+        items={compareStore.compareDisplayItems}
+        loadingDetails={compareStore.loadingDetails}
+        specRows={compareStore.specRows}
+        onRemoveItem={compareStore.handleRemoveCompareItem}
+        onClearAll={compareStore.handleClearCompareAll}
+        onSelectProduct={(selected) => {
+          compareStore.closeCompareModal();
+          if (selected.slug !== product.slug) {
+            navigation.navigate('ProductDetail', {
+              slug: selected.slug,
+              initialProduct: selected,
+            });
+          }
+        }}
+        onClose={compareStore.closeCompareModal}
       />
     </View>
   );
@@ -472,6 +546,39 @@ const styles = StyleSheet.create({
   btnAddToCartText: {
     color: Colors.white,
     fontSize: Typography.sizes.sm,
+    fontWeight: Typography.weights.bold,
+  },
+  compareRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    marginTop: Spacing.sm,
+  },
+  compareToggleBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    borderWidth: 1,
+    borderRadius: BorderRadius.md,
+    paddingVertical: 10,
+    paddingHorizontal: Spacing.sm,
+  },
+  compareToggleText: {
+    fontSize: Typography.sizes.xs,
+    fontWeight: Typography.weights.bold,
+  },
+  compareOpenBtn: {
+    borderRadius: BorderRadius.md,
+    paddingVertical: 10,
+    paddingHorizontal: Spacing.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  compareOpenText: {
+    color: '#ffffff',
+    fontSize: Typography.sizes.xs,
     fontWeight: Typography.weights.bold,
   },
 });

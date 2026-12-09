@@ -8,11 +8,13 @@ import { reviewController } from '../controllers/review-controller';
 import { Product, ProductVariant } from '../types';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
+import { useProductCompare } from './useProductCompare';
 
 export const useProductDetail = (slug: string, initialProduct?: Product) => {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { addToCart } = useCart();
   const { user, isAuthenticated } = useAuth();
+  const compareStore = useProductCompare();
 
   const [product, setProduct] = useState<Product | null>(initialProduct || null);
   const [loading, setLoading] = useState<boolean>(!initialProduct);
@@ -231,5 +233,6 @@ export const useProductDetail = (slug: string, initialProduct?: Product) => {
     subscribingRestock,
     handleAddToCart,
     handleSubscribeRestock,
+    compareStore,
   };
 };
