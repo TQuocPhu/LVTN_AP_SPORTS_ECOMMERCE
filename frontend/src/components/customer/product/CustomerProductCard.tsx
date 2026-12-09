@@ -4,7 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { Product } from '@/types/product';
-import { ShoppingBag, Eye, Star, Check, Heart } from 'lucide-react';
+import { ShoppingBag, Eye, Star, Check, Heart, Scale } from 'lucide-react';
 import { QuickAddToCartModal } from './QuickAddToCartModal';
 import { ProductRatingStars } from '@/components/ui/ProductRatingStars';
 import { useCustomerProductCard } from '@/hooks/useCustomerProductCard';
@@ -23,6 +23,7 @@ interface CustomerProductCardProps {
 export function CustomerProductCard({ product }: CustomerProductCardProps) {
   const {
     isFavorite,
+    isCompared,
     isModalOpen,
     formattedPrice,
     formattedOriginalPrice,
@@ -34,6 +35,7 @@ export function CustomerProductCard({ product }: CustomerProductCardProps) {
     handleAddToCartClick,
     handleCloseModal,
     handleWishlistToggle,
+    handleCompareToggle,
   } = useCustomerProductCard(product);
 
   return (
@@ -96,6 +98,19 @@ export function CustomerProductCard({ product }: CustomerProductCardProps) {
           >
             <Eye className="w-5 h-5" />
           </Link>
+
+          <button
+            type="button"
+            onClick={handleCompareToggle}
+            className={`inline-flex items-center justify-center w-11 h-11 rounded-xl shadow-lg hover:scale-110 transition-all cursor-pointer ${
+              isCompared
+                ? 'bg-orange-500 text-white shadow-orange-500/30'
+                : 'bg-white/90 text-slate-800 hover:text-orange-500'
+            }`}
+            title={isCompared ? 'Đã thêm vào so sánh' : 'So sánh sản phẩm'}
+          >
+            <Scale className="w-5 h-5" />
+          </button>
         </div>
       </div>
 

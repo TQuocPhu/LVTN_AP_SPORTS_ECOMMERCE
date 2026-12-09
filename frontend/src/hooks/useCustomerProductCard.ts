@@ -3,6 +3,7 @@
 import React, { useState, useMemo, useCallback } from 'react';
 import { Product } from '@/types/product';
 import { useWishlist } from '@/hooks/useWishlist';
+import { useProductCompare } from '@/hooks/useProductCompare';
 
 /**
  * Custom Hook quản lý trạng thái và nghiệp vụ giao diện của Thẻ Sản Phẩm Khách Hàng (CustomerProductCard).
@@ -11,7 +12,9 @@ import { useWishlist } from '@/hooks/useWishlist';
  */
 export function useCustomerProductCard(product: Product) {
   const { isInWishlist, toggleWishlist } = useWishlist();
+  const { isInCompare, handleToggleCompare } = useProductCompare();
   const isFavorite = isInWishlist(product.id);
+  const isCompared = isInCompare(product.id);
 
   // Quản lý trạng thái đóng/mở Modal thêm nhanh vào giỏ hàng
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
@@ -90,8 +93,19 @@ export function useCustomerProductCard(product: Product) {
     [toggleWishlist, product, mainCategoryName]
   );
 
+  // Thêm/gỡ sản phẩm khỏi khay so sánh
+  const handleCompareToggle = useCallback(
+    (e: React.MouseEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      handleToggleCompare(product);
+    },
+    [handleToggleCompare, product]
+  );
+
   return {
     isFavorite,
+    isCompared,
     isModalOpen,
     formattedPrice,
     formattedOriginalPrice,
@@ -103,6 +117,7 @@ export function useCustomerProductCard(product: Product) {
     handleAddToCartClick,
     handleCloseModal,
     handleWishlistToggle,
+    handleCompareToggle,
   };
 }
 

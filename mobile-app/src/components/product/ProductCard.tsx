@@ -9,12 +9,19 @@ import { useTheme } from '../../context/ThemeContext';
 interface ProductCardProps {
   product: Product;
   onPress: () => void;
+  isInCompare?: boolean;
+  onToggleCompare?: () => void;
 }
 
 const { width } = Dimensions.get('window');
 const CARD_WIDTH = (width - Spacing.lg * 2 - Spacing.md) / 2;
 
-export const ProductCard: React.FC<ProductCardProps> = ({ product, onPress }) => {
+export const ProductCard: React.FC<ProductCardProps> = ({
+  product,
+  onPress,
+  isInCompare = false,
+  onToggleCompare,
+}) => {
   const { colors } = useTheme();
 
   const discountPercent =
@@ -50,6 +57,22 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onPress }) =>
             <Text style={styles.badgeText}>-{discountPercent}%</Text>
           </View>
         ) : null}
+
+        {onToggleCompare && (
+          <TouchableOpacity
+            style={[
+              styles.compareIconBtn,
+              {
+                backgroundColor: isInCompare ? colors.primary : 'rgba(15, 23, 42, 0.72)',
+              },
+            ]}
+            onPress={onToggleCompare}
+            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+            accessibilityLabel="So sánh sản phẩm"
+          >
+            <Ionicons name="git-compare-outline" size={14} color="#ffffff" />
+          </TouchableOpacity>
+        )}
       </View>
 
       {/* Info Body */}
@@ -137,6 +160,16 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     fontSize: Typography.sizes.xs,
     fontWeight: Typography.weights.black,
+  },
+  compareIconBtn: {
+    position: 'absolute',
+    top: Spacing.sm,
+    right: Spacing.sm,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   info: {
     padding: Spacing.md,

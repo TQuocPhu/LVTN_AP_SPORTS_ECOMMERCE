@@ -66,6 +66,7 @@ import { WishlistProvider } from "@/context/WishlistContext";
 import { CartProvider } from "@/context/CartContext";
 import { NotificationProvider } from "@/context/NotificationContext";
 import ToastProvider from "@/components/providers/ToastProvider";
+import ProductCompareBarUI from "@/components/customer/compare/ProductCompareBarUI";
 
 export default function RootLayout({
   children,
@@ -116,6 +117,9 @@ export default function RootLayout({
 
                   {/* Floating AI Chatbot Assistant Widget */}
                   <ChatbotWidgetUI />
+
+                  {/* Thanh nổi & Modal So Sánh Sản Phẩm (Tự ẩn khi rỗng hoặc ở trang quản trị) */}
+                  <ProductCompareBarUI />
                 </WishlistProvider>
               </CartProvider>
             </NotificationProvider>
