@@ -1109,34 +1109,55 @@ public class AdminDashboardServiceImpl implements AdminDashboardService {
     }
 
     private boolean isFootballProduct(Product p, String fallbackName) {
-        String name = p != null && p.getName() != null ? p.getName().toLowerCase() : (fallbackName != null ? fallbackName.toLowerCase() : "");
-        if (name.contains("bóng đá") || name.contains("bong da") || name.contains("đá bóng") || name.contains("da bong")
-                || name.contains("giày đá banh") || name.contains("football") || name.contains("soccer")
-                || name.contains("găng tay") || name.contains("gang tay") || name.contains("quả bóng") || name.contains("qua bong")) {
-            return true;
-        }
+        // Ưu tiên kiểm tra theo cây Danh mục (Category) gắn trên sản phẩm trước:
+        // nếu sản phẩm đã được phân loại danh mục rõ ràng (VD: Võ thuật / Bóng rổ / Cầu lông),
+        // tuyệt đối không để từ khóa tên như "găng tay" hay "quả bóng" lôi nhầm sang ngành Bóng Đá.
         if (p != null) {
-            if (p.getCategory() != null && isFootballCategory(p.getCategory())) return true;
+            boolean hasAssignedCategory = p.getCategory() != null
+                    || (p.getCategories() != null && !p.getCategories().isEmpty());
+            if (p.getCategory() != null && isFootballCategory(p.getCategory())) {
+                return true;
+            }
             if (p.getCategories() != null) {
                 for (Category c : p.getCategories()) {
-                    if (isFootballCategory(c)) return true;
+                    if (isFootballCategory(c)) {
+                        return true;
+                    }
                 }
             }
+            if (hasAssignedCategory) {
+                return false;
+            }
         }
-        return false;
+
+        // Chỉ fallback nhận diện qua tên khi sản phẩm chưa có danh mục, với từ khóa đặc thù Bóng Đá
+        String name = p != null && p.getName() != null
+                ? p.getName().toLowerCase()
+                : (fallbackName != null ? fallbackName.toLowerCase() : "");
+        return name.contains("bóng đá") || name.contains("bong da")
+                || name.contains("đá bóng") || name.contains("da bong")
+                || name.contains("giày đá banh") || name.contains("giay da banh")
+                || name.contains("găng tay thủ môn") || name.contains("gang tay thu mon")
+                || name.contains("quả bóng đá") || name.contains("qua bong da")
+                || name.contains("football") || name.contains("soccer");
     }
 
     private boolean isFootballCategory(Category c) {
-        if (c == null) return false;
+        return isFootballCategory(c, 0);
+    }
+
+    private boolean isFootballCategory(Category c, int depth) {
+        if (c == null || depth > 10) return false;
         String cName = c.getName() != null ? c.getName().toLowerCase() : "";
         String cSlug = c.getSlug() != null ? c.getSlug().toLowerCase() : "";
         if (cName.contains("bóng đá") || cName.contains("bong da") || cName.contains("football") || cName.contains("soccer")
+                || cName.contains("thủ môn") || cName.contains("thu mon")
                 || cSlug.contains("bong-da") || cSlug.contains("football") || cSlug.contains("soccer")
-                || cSlug.contains("giay-da-bong") || cSlug.contains("ao-bong-da")) {
+                || cSlug.contains("giay-da-bong") || cSlug.contains("ao-bong-da") || cSlug.contains("gang-tay-thu-mon")) {
             return true;
         }
         if (c.getParent() != null) {
-            return isFootballCategory(c.getParent());
+            return isFootballCategory(c.getParent(), depth + 1);
         }
         return false;
     }
