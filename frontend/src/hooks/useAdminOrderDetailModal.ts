@@ -3,6 +3,7 @@ import { AdminOrderDetail } from '@/types/admin-order';
 import { OrderStatus } from '@/types/order';
 import { adminOrderController } from '@/controllers/admin-order-controller';
 import { warehouseFulfillmentController } from '@/controllers/warehouse-fulfillment-controller';
+import { useOrderInvoiceModal } from '@/hooks/useOrderInvoiceModal';
 import { calculateRealTimeProgress } from '@/utils/logistics-sync';
 import { calculateOrderDistanceKm } from '@/utils/geo-distance';
 import { getAdminOrderStatusMeta, getAdminPaymentStatusMeta } from '@/constants/admin-order-status';
@@ -17,6 +18,7 @@ export function useAdminOrderDetailModal({
   order,
   onStatusUpdated,
 }: UseAdminOrderDetailModalParams) {
+  const invoiceModal = useOrderInvoiceModal();
   // Đồng bộ cờ đã phát hành E-Invoice từ dữ liệu Backend để giữ trạng thái sau khi F5
   const [einvoiceSent, setEinvoiceSent] = useState<boolean>(Boolean(order?.einvoiceSent));
   const [sendingEinvoice, setSendingEinvoice] = useState<boolean>(false);
@@ -284,6 +286,7 @@ export function useAdminOrderDetailModal({
     handleInspectDecisionChange,
     handleInspectNoteChange,
     handleSubmitReturnInspection,
+    invoiceModal,
     formatCurrency,
     formatDate,
   };

@@ -25,7 +25,9 @@ import {
   RotateCcw,
   AlertTriangle,
   PackageCheck,
+  Printer,
 } from 'lucide-react';
+import { OrderInvoicePreviewModalUI } from '@/components/common/order/OrderInvoicePreviewModalUI';
 import { AdminOrderDetail } from '@/types/admin-order';
 import { STORE_LOCATION_CONSTANTS } from '@/constants/location-constants';
 import { LogisticsMapWrapper } from '@/components/common/map/LogisticsMapWrapper';
@@ -76,6 +78,7 @@ export function AdminOrderDetailModal({
     handleInspectDecisionChange,
     handleInspectNoteChange,
     handleSubmitReturnInspection,
+    invoiceModal,
     formatCurrency,
     formatDate,
   } = useAdminOrderDetailModal({
@@ -153,7 +156,18 @@ export function AdminOrderDetailModal({
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => invoiceModal.openInvoiceModal(currentOrder, 'B300')}
+              disabled={!currentOrder}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-bold text-xs border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 transition-all shadow-xs cursor-pointer disabled:opacity-50"
+              title="Xem trước & In hóa đơn khổ B300 (80mm) hoặc khổ A4"
+            >
+              <Printer className="w-3.5 h-3.5 text-orange-600" />
+              <span>In Hóa Đơn</span>
+            </button>
+
             <button
               type="button"
               onClick={handleSendEinvoice}
@@ -759,6 +773,17 @@ export function AdminOrderDetailModal({
           </div>
         </div>
       )}
+      {/* Modal xem trước & in hóa đơn B300 / A4 chuẩn Light Admin */}
+      <OrderInvoicePreviewModalUI
+        isOpen={invoiceModal.isOpen}
+        orderCode={invoiceModal.printableOrder?.orderCode}
+        format={invoiceModal.format}
+        previewHtml={invoiceModal.previewHtml}
+        variant="admin"
+        onChangeFormat={invoiceModal.setFormat}
+        onPrint={invoiceModal.handlePrint}
+        onClose={invoiceModal.closeInvoiceModal}
+      />
     </div>
   );
 }
