@@ -37,6 +37,9 @@ spring:
           batch_size: 50
         order_inserts: true
         order_updates: true
+        connection:
+          # Giải phóng kết nối JDBC ngay sau mỗi transaction (tránh giữ connection khi đang chờ API AI)
+          handling_mode: DELAYED_ACQUISITION_AND_RELEASE_AFTER_TRANSACTION
 
   # Redis Configuration
   data:
@@ -122,10 +125,14 @@ app:
       api-key: ${GOONG_REST_API_KEY:}
   gemini:
     api-key: ${GEMINI_API_KEY:}
-    api-url: ${GEMINI_API_URL:https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent}
-    model: ${GEMINI_MODEL:gemini-3.5-flash}
-    fallback-model: ${GEMINI_FALLBACK_MODEL:gemini-3.5-flash-lite}
-    timeout-seconds: ${GEMINI_TIMEOUT_SECONDS:15}
+    base-endpoint: ${GEMINI_BASE_ENDPOINT:}
+    api-url: ${GEMINI_API_URL:}
+    model: ${GEMINI_MODEL:}
+    # Chuỗi model phân tầng dự phòng theo thứ tự ưu tiên đọc từ biến môi trường .env
+    cascade-models: ${GEMINI_CASCADE_MODELS:}
+    fallback-model: ${GEMINI_FALLBACK_MODEL:}
+    # Timeout đọc ngắn gọn (10s) để cắt nhanh và chuyển tầng khi model chính bị treo/nghẽn
+    timeout-seconds: ${GEMINI_TIMEOUT_SECONDS:10}
   google:
     client-id: ${CUSTOMER_ID:}
     client-secret: ${CUSTOMER_SECRET_CODE:}

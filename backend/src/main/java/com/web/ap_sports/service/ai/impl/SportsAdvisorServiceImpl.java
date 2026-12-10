@@ -25,6 +25,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.text.Normalizer;
 import java.text.NumberFormat;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
@@ -160,6 +161,10 @@ public class SportsAdvisorServiceImpl implements SportsAdvisorService {
         SearchIntent intent = intentFuture.join();
         List<Product> relevantProducts = preFilterProducts(cleanQuestion, directProduct, intent,
                 allInStockProducts, variantMap);
+        log.info("AI Context Products ({}/{} in_stock): {}",
+                relevantProducts.size(),
+                allInStockProducts.size(),
+                relevantProducts.stream().map(Product::getName).toList());
         String productContextJson = buildCompactProductContext(relevantProducts, variantMap);
 
         // 4. Xây dựng System Prompt với ranh giới an toàn nghiêm ngặt
@@ -244,20 +249,32 @@ public class SportsAdvisorServiceImpl implements SportsAdvisorService {
      * 3. Thực thi Hybrid Search Engine (TF-IDF Vector Space Model + Structured
      * Attribute Matching):
      * Chấm điểm độ trùng khớp tên sản phẩm, danh mục, màu sắc, size và mô tả.
-     * 4. Chọn lọc Top 4 sản phẩm đạt điểm cao nhất để nén vào Context cho Gemini
-     * (~150 tokens),
+     * 4. Chọn lọc Top 10 sản phẩm đạt điểm cao nhất để nén vào Context cho Gemini
+     * (~450 tokens),
      * giúp AI phản hồi siêu nhanh, chuẩn xác 100% và không bị quá tải token.
      */
+    private static final int MAX_AI_CONTEXT_PRODUCTS = 12;
+
+    private static final Set<String> GENERIC_SEARCH_STOPWORDS = Set.copyOf(Arrays.asList(
+            "ao", "quan", "bo", "do", "giay", "bong", "da", "vot", "balo", "gang", "tay",
+            "the", "thao", "tap", "luyen", "thi", "dau", "san", "co", "nhan", "tao", "tu", "nhien",
+            "doi", "tuyen", "quoc", "gia", "dtqg", "clb", "cau", "lac", "mau", "size", "cho",
+            "nguoi", "moi", "nam", "nu", "chinh", "hang", "re", "tot", "nhat", "va", "hoac",
+            "in", "ten", "so", "shop", "ban", "khong", "giup", "minh", "tui", "toi", "em",
+            "anh", "chi", "muon", "can", "tim", "mua", "voi", "loai", "nao", "hop", "de",
+            "cua", "cung", "nhu", "nay", "kia", "day", "vay", "nha", "nhe", "thi", "duoc",
+            "la", "cac", "nhung", "mot", "hai", "ba", "cai", "chiec", "het", "nua"
+    ));
+
     public record SearchIntent(String itemType, String searchKeywords) {}
 
     /**
      * Lọc thông minh sản phẩm liên quan sử dụng mô hình kết hợp AI Intent Extraction + Hybrid Search:
      * 1. Nếu người dùng đang xem trang chi tiết một sản phẩm (activeProductSlug): ưu tiên trực tiếp sản phẩm đó.
-     * 2. Bóc tách ý định người dùng (Intent Extraction) ĐỘNG 100% bằng Gemini siêu nhẹ:
-     *    Tự động nhận diện loại mặt hàng (itemType: giày, áo, vợt, bóng, bình nước, thảm...) mà KHÔNG hardcode.
-     * 3. Thực thi Hybrid Search Engine (TF-IDF Vector Space Model + Structured Attribute Matching).
-     * 4. Kiểm tra tính nhất quán ĐỘNG (Dynamic Item Type Check):
-     *    Nếu khách hỏi GIÀY mà shop chỉ có BÓNG -> Tự động loại bỏ, trả về rỗng [] để AI thành thật báo chưa có hàng.
+     * 2. Bóc tách ý định người dùng (Intent Extraction) ĐỘNG 100% bằng Gemini siêu nhẹ.
+     * 3. Kết hợp Hybrid Search Engine + Bù khớp thực thể/viết tắt (vd: ĐTQG <-> Đội tuyển quốc gia, Brazil...)
+     *    để không bị rớt sản phẩm đúng khi chuỗi từ khóa mở rộng dài.
+     * 4. Trả tối đa 10 sản phẩm cân bằng theo từng nhóm mặt hàng (đủ dữ liệu cho Gemini chọn mà hầu như không tăng độ trễ).
      */
     private List<Product> preFilterProducts(
             String question,
@@ -282,81 +299,221 @@ public class SportsAdvisorServiceImpl implements SportsAdvisorService {
         // Bước 2: Tìm kiếm và xếp hạng bằng Hybrid Search Engine (TF-IDF + Attribute Scoring)
         List<Product> rankedProducts = hybridSearchEngineService.rankProducts(searchInput, allInStock, variantMap);
 
-        // Bước 3: Kiểm tra tính nhất quán ĐỘNG theo loại mặt hàng (Dynamic Item Type Check)
-        // Nếu khách hỏi GIÀY (itemType = "giày") mà trong rankedProducts không có sản phẩm nào thuộc loại "giày":
-        // -> strictlyFiltered sẽ RỖNG [] -> Trả về danh sách rỗng để AI thành thật báo chưa có hàng!
+        // Bước 3: Bổ sung các sản phẩm khớp trực tiếp thực thể đặc trưng (vd: brazil, barcelona, kelme...) hoặc viết tắt (ĐTQG)
+        //         nhằm khắc phục tình trạng bị loãng điểm khi query mở rộng dài trên 15-20 từ.
+        List<Product> combinedCandidates = mergeEntityMatchedProducts(searchInput, rankedProducts, allInStock, variantMap);
+
+        // Bước 4: Kiểm tra tính nhất quán ĐỘNG theo loại mặt hàng (Dynamic Item Type Check)
         if (intent != null && intent.itemType() != null && !intent.itemType().isBlank()) {
-            List<Product> strictlyFiltered = filterByDynamicItemType(rankedProducts, intent.itemType());
-            return strictlyFiltered.stream().limit(4).toList(); // Trả về rỗng nếu shop không có đúng loại hàng khách tìm
+            List<String> candidateTypes = parseCandidateTypes(intent.itemType());
+            if (!candidateTypes.isEmpty() && !isGenericGroupPhrase(candidateTypes)) {
+                List<Product> strictlyFiltered = filterByCandidateTypes(combinedCandidates, candidateTypes);
+                // Nếu khách hỏi 2+ loại mặt hàng (vd: "áo, giày"), phân bổ cân bằng để cả áo và giày đều được gửi lên Gemini
+                if (candidateTypes.size() > 1 && !strictlyFiltered.isEmpty()) {
+                    return balanceProductsByTypes(strictlyFiltered, candidateTypes, MAX_AI_CONTEXT_PRODUCTS);
+                }
+                // Trả về danh sách rỗng [] nếu kho không có đúng loại hàng khách tìm (tuyệt đối không mời sang món khác)
+                return strictlyFiltered.stream().limit(MAX_AI_CONTEXT_PRODUCTS).toList();
+            }
         }
 
-        if (rankedProducts != null && !rankedProducts.isEmpty()) {
-            return rankedProducts.stream().limit(4).toList();
+        if (!combinedCandidates.isEmpty()) {
+            return combinedCandidates.stream().limit(MAX_AI_CONTEXT_PRODUCTS).toList();
         }
 
-        // Fallback: chỉ khi câu hỏi chào hỏi chung chung không khớp sản phẩm nào cụ thể
-        return allInStock.stream().limit(4).toList();
+        // Fallback: chỉ khi khách chào hỏi chung chung (không chỉ định item_type cụ thể và không khớp tìm kiếm)
+        return allInStock.stream().limit(6).toList();
     }
 
     /**
-     * Lọc sản phẩm hoàn toàn ĐỘNG theo loại mặt hàng (itemType) mà AI trích xuất được.
-     * Tuyệt đối KHÔNG gán cứng bất kỳ mảng danh mục nào.
-     * Đối chiếu trực tiếp itemType với Tên sản phẩm (Product.name) và Tên danh mục (Category.name) trong CSDL.
+     * Bổ sung các sản phẩm chứa thực thể đặc trưng (tên đội bóng, cầu thủ, hãng, mã...) hoặc viết tắt tương đương
+     * mà có thể bị tụt điểm trong Hybrid Search do công thức chia đều tổng độ dài từ khóa mở rộng.
      */
-    private List<Product> filterByDynamicItemType(List<Product> products, String itemType) {
-        if (products == null || products.isEmpty()) {
+    private List<Product> mergeEntityMatchedProducts(
+            String searchInput,
+            List<Product> rankedProducts,
+            List<Product> allInStock,
+            Map<Long, List<ProductVariant>> variantMap
+    ) {
+        String expandedQuery = expandCommonSportsAbbreviations(VietnameseTokenizer.normalizeText(searchInput));
+        List<String> entityTokens = Arrays.stream(expandedQuery.split("\\s+"))
+                .map(String::trim)
+                .filter(token -> token.length() >= 3 && !GENERIC_SEARCH_STOPWORDS.contains(token))
+                .distinct()
+                .toList();
+
+        List<Product> entityBoosted = new ArrayList<>();
+        if (!entityTokens.isEmpty()) {
+            Map<Long, Long> hitScores = new HashMap<>();
+            for (Product product : allInStock) {
+                String searchableText = buildExpandedProductSearchText(product, variantMap.get(product.getId()));
+                long hitCount = entityTokens.stream().filter(searchableText::contains).count();
+                if (hitCount > 0 && product.getId() != null) {
+                    hitScores.put(product.getId(), hitCount);
+                    entityBoosted.add(product);
+                }
+            }
+            // Sản phẩm khớp nhiều thực thể hơn xếp lên trước
+            entityBoosted.sort((a, b) -> Long.compare(
+                    hitScores.getOrDefault(b.getId(), 0L),
+                    hitScores.getOrDefault(a.getId(), 0L)
+            ));
+        }
+
+        LinkedHashMap<Long, Product> merged = new LinkedHashMap<>();
+        for (Product p : entityBoosted) {
+            if (p.getId() != null) {
+                merged.putIfAbsent(p.getId(), p);
+            }
+        }
+        if (rankedProducts != null) {
+            for (Product p : rankedProducts) {
+                if (p.getId() != null) {
+                    merged.putIfAbsent(p.getId(), p);
+                }
+            }
+        }
+        return new ArrayList<>(merged.values());
+    }
+
+    private String buildExpandedProductSearchText(Product product, List<ProductVariant> variants) {
+        StringBuilder sb = new StringBuilder();
+        if (product.getName() != null) sb.append(product.getName()).append(' ');
+        if (product.getCategory() != null && product.getCategory().getName() != null) {
+            sb.append(product.getCategory().getName()).append(' ');
+        }
+        if (product.getCategories() != null) {
+            for (com.web.ap_sports.entity.Category c : product.getCategories()) {
+                if (c != null && c.getName() != null) sb.append(c.getName()).append(' ');
+            }
+        }
+        if (product.getSpecifications() != null) sb.append(product.getSpecifications()).append(' ');
+        if (variants != null) {
+            for (ProductVariant v : variants) {
+                if (v.getColor() != null) sb.append(v.getColor()).append(' ');
+                if (v.getAttributes() != null) sb.append(v.getAttributes()).append(' ');
+            }
+        }
+        return expandCommonSportsAbbreviations(VietnameseTokenizer.normalizeText(sb.toString()));
+    }
+
+    private String expandCommonSportsAbbreviations(String normalized) {
+        if (normalized == null || normalized.isBlank()) {
+            return "";
+        }
+        return (" " + normalized + " ")
+                .replace(" dtqg ", " dtqg doi tuyen quoc gia ")
+                .replace(" clb ", " clb cau lac bo ")
+                .replace(" bdd ", " bong da ")
+                .trim();
+    }
+
+    private List<String> parseCandidateTypes(String itemType) {
+        if (itemType == null || itemType.isBlank()) {
             return Collections.emptyList();
         }
-        if (itemType == null || itemType.isBlank()) {
-            return products;
-        }
-
-        // Hỗ trợ trường hợp AI trả về nhiều loại mặt hàng ngăn cách bởi dấu phẩy / gạch chéo (vd: "thảm tập, bao cát, bảo hộ")
-        List<String> candidateTypes = Arrays.stream(itemType.split("[,/|]"))
+        return Arrays.stream(itemType.split("[,/|]"))
                 .map(s -> VietnameseTokenizer.normalizeText(s).trim())
                 .filter(s -> !s.isBlank())
+                .distinct()
                 .toList();
-        if (candidateTypes.isEmpty()) {
-            return products;
-        }
+    }
 
-        // Nếu chỉ là cụm danh từ nhóm chung chung ("trang thiet bi ...", "dung cu ...", "do tap ...", "trang phuc ...", v.v.)
-        // thì không lọc cứng để giữ nguyên Top kết quả từ Hybrid Search
+    private boolean isGenericGroupPhrase(List<String> candidateTypes) {
+        if (candidateTypes.size() != 1) {
+            return false;
+        }
         List<String> genericGroupPrefixes = List.of(
                 "trang thiet bi", "thiet bi", "dung cu", "do tap", "do the thao",
                 "do dung", "trang phuc", "phu kien", "san pham", "mat hang",
                 "combo", "bo do", "bo dung cu", "bo trang bi"
         );
-        boolean isGenericGroupPhrase = candidateTypes.size() == 1
-                && genericGroupPrefixes.stream().anyMatch(candidateTypes.get(0)::startsWith);
-        if (isGenericGroupPhrase) {
-            return products;
-        }
+        return genericGroupPrefixes.stream().anyMatch(candidateTypes.get(0)::startsWith);
+    }
 
+    private List<Product> filterByCandidateTypes(List<Product> products, List<String> candidateTypes) {
+        if (products == null || products.isEmpty()) {
+            return Collections.emptyList();
+        }
         return products.stream()
                 .filter(p -> candidateTypes.stream().anyMatch(type -> matchesProductType(p, type)))
                 .toList();
     }
 
+    /**
+     * Phân bổ đều sản phẩm theo từng loại mặt hàng khách hỏi (vd: hỏi cả "áo" và "giày")
+     * để danh sách gửi lên Gemini có đủ cả áo lẫn giày thay vì bị một nhóm chiếm hết slot.
+     */
+    private List<Product> balanceProductsByTypes(List<Product> filtered, List<String> candidateTypes, int limit) {
+        List<List<Product>> buckets = new ArrayList<>();
+        for (String type : candidateTypes) {
+            List<Product> matched = filtered.stream()
+                    .filter(p -> matchesProductType(p, type))
+                    .toList();
+            if (!matched.isEmpty()) {
+                buckets.add(matched);
+            }
+        }
+        if (buckets.isEmpty()) {
+            return filtered.stream().limit(limit).toList();
+        }
+        LinkedHashMap<Long, Product> balanced = new LinkedHashMap<>();
+        int index = 0;
+        boolean addedAny;
+        do {
+            addedAny = false;
+            for (List<Product> bucket : buckets) {
+                if (index < bucket.size()) {
+                    Product p = bucket.get(index);
+                    if (p.getId() != null) {
+                        balanced.putIfAbsent(p.getId(), p);
+                    }
+                    addedAny = true;
+                    if (balanced.size() >= limit) {
+                        break;
+                    }
+                }
+            }
+            index++;
+        } while (addedAny && balanced.size() < limit);
+        return new ArrayList<>(balanced.values());
+    }
+
+    private static final Set<String> CORE_SPORTSWEAR_PREFIXES = Set.of(
+            "ao", "giay", "quan", "vot", "balo", "gang", "vo", "tat"
+    );
+
     private boolean matchesProductType(Product p, String normalizedType) {
-        String pName = VietnameseTokenizer.normalizeText(p.getName());
-        if (pName.contains(normalizedType)) {
+        if (matchesTextByType(p.getName(), normalizedType)) {
             return true;
         }
-        if (p.getCategory() != null && p.getCategory().getName() != null) {
-            String cName = VietnameseTokenizer.normalizeText(p.getCategory().getName());
-            if (cName.contains(normalizedType)) {
-                return true;
-            }
+        if (p.getCategory() != null && matchesTextByType(p.getCategory().getName(), normalizedType)) {
+            return true;
         }
         if (p.getCategories() != null) {
             for (com.web.ap_sports.entity.Category c : p.getCategories()) {
-                if (c.getName() != null) {
-                    String cName = VietnameseTokenizer.normalizeText(c.getName());
-                    if (cName.contains(normalizedType)) {
-                        return true;
-                    }
+                if (c != null && matchesTextByType(c.getName(), normalizedType)) {
+                    return true;
                 }
+            }
+        }
+        return false;
+    }
+
+    private boolean matchesTextByType(String rawText, String normalizedType) {
+        if (rawText == null || rawText.isBlank() || normalizedType == null || normalizedType.isBlank()) {
+            return false;
+        }
+        String normText = VietnameseTokenizer.normalizeText(rawText);
+        if (normText.contains(normalizedType)) {
+            return true;
+        }
+        // Nếu AI trả cụm ghép như "ao dau", "ao thi dau", "ao the thao", "giay da bong" -> đối chiếu theo từ gốc đứng đầu ("ao", "giay"...) theo ranh giới từ
+        int spaceIdx = normalizedType.indexOf(' ');
+        if (spaceIdx > 0) {
+            String headWord = normalizedType.substring(0, spaceIdx);
+            if (CORE_SPORTSWEAR_PREFIXES.contains(headWord)) {
+                return (" " + normText + " ").contains(" " + headWord + " ");
             }
         }
         return false;
@@ -376,10 +533,11 @@ public class SportsAdvisorServiceImpl implements SportsAdvisorService {
         String prompt = """
                 Bạn là bộ máy phân tích ý định tìm kiếm sản phẩm thể thao (Sports Search Intent Engine).
                 Nhiệm vụ: Phân tích câu hỏi của khách hàng và trích xuất đúng một JSON duy nhất có 2 trường:
-                1. "item_type": Loại mặt hàng/trang bị cụ thể duy nhất (1-2 từ) mà khách hàng đang muốn tìm (ví dụ: "giày", "áo", "quần", "vợt", "bóng", "bình nước", "thảm", "balo", "găng tay", "vớ", "bó gối"...).
-                   Nếu khách hỏi chung chung hoặc liệt kê NHIỀU loại đồ cho một môn thể thao (ví dụ: "tư vấn đồ tập cho người mới", "trang thiết bị võ thuật như thảm, bao cát, đích đấm, bảo hộ"), hãy để giá trị null.
+                1. "item_type": Loại mặt hàng/trang bị cụ thể mà khách hàng đang tìm (1-2 từ/món, phân cách bằng dấu phẩy nếu khách hỏi 2-4 món cụ thể).
+                   Ví dụ: "giày", "áo", "quần", "vợt", "bóng", "bình nước", "thảm", "balo", "găng tay", "vớ", "bó gối", "ván trượt, gậy golf", "áo, quần, giày".
+                   CHỈ để null khi khách chào hỏi chung chung hoặc hỏi khái quát không nêu tên mặt hàng cụ thể (vd: "tư vấn đồ cho người mới tập", "shop bán những gì").
                 2. "search_keywords": Chuỗi từ khóa mở rộng chuẩn xác nhất để tìm kiếm sản phẩm trong kho (bao gồm môn thể thao, tên đội tuyển, CLB, cầu thủ, đặc tính).
-                   Nếu câu hỏi nhắc đến cầu thủ, hãy suy luận đúng Đội tuyển quốc gia và CLB họ từng thi đấu.
+                   Nếu câu hỏi nhắc đến cầu thủ, hãy suy luận đúng Đội tuyển quốc gia và CLB họ từng thi đấu (kể cả tên viết tắt ĐTQG/CLB nếu phổ biến).
 
                 Quy tắc:
                 - Chỉ trả về một JSON duy nhất dạng: {"item_type": "...", "search_keywords": "..."}
@@ -387,17 +545,17 @@ public class SportsAdvisorServiceImpl implements SportsAdvisorService {
 
                 Ví dụ:
                 - "Chân bè thì mang giày đá bóng nào" -> {"item_type": "giày", "search_keywords": "giày đá bóng cỏ nhân tạo tf chân bè"}
-                - "in tên Ronaldinho" -> {"item_type": "áo", "search_keywords": "áo bóng đá đội tuyển brazil barcelona ac milan psg ronaldinho"}
+                - "in tên Ronaldinho" -> {"item_type": "áo", "search_keywords": "áo bóng đá đội tuyển dtqg brazil barcelona ac milan psg ronaldinho"}
                 - "có bình nước tập gym không" -> {"item_type": "bình nước", "search_keywords": "bình nước tập gym thể thao"}
-                - "bóng đá đạt chuẩn thi đấu da êm" -> {"item_type": "bóng", "search_keywords": "quả bóng đá đạt chuẩn thi đấu giữ hơi"}
-                - "tư vấn trang thiết bị võ thuật như thảm tập, bao cát, đích đấm đá, đồ bảo hộ" -> {"item_type": null, "search_keywords": "võ thuật thảm tập bao cát đích đấm đá găng tay bảo hộ"}
+                - "Shop có bán ván trượt skateboard hoặc gậy đánh golf không" -> {"item_type": "ván trượt, skateboard, gậy đánh golf, golf", "search_keywords": "ván trượt skateboard gậy đánh golf"}
+                - "bộ đồ đá bóng và đôi giày sân cỏ nhân tạo" -> {"item_type": "áo, quần, bộ đồ, giày", "search_keywords": "áo quần bộ đồ đá bóng giày cỏ nhân tạo tf"}
                 - "tư vấn cho người mới tập" -> {"item_type": null, "search_keywords": "đồ tập thể thao tập luyện"}
 
                 Câu hỏi của khách: "%s"
                 """.formatted(userQuestion);
 
         try {
-            String rawJson = geminiRestClient.generateFastContent(null, prompt, 0.1, 100);
+            String rawJson = geminiRestClient.generateFastContent(null, prompt, 0.1, 220);
             if (rawJson != null && !rawJson.isBlank() && !rawJson.startsWith("Hệ thống") && !rawJson.startsWith("Tính năng")) {
                 String cleanJson = rawJson.replaceAll("```json", "").replaceAll("```", "").trim();
                 JsonNode root = objectMapper.readTree(cleanJson);
@@ -408,15 +566,76 @@ public class SportsAdvisorServiceImpl implements SportsAdvisorService {
                 }
                 String searchKeywords = (root.has("search_keywords") && !root.get("search_keywords").isNull())
                         ? root.get("search_keywords").asText(userQuestion) : userQuestion;
+                searchKeywords = enrichSearchAliases(searchKeywords);
 
-                log.info("AI Search Intent: question='{}' -> itemType='{}', keywords='{}'",
+                log.info("AI Search Intent [AI]: question='{}' -> itemType='{}', keywords='{}'",
                         userQuestion, itemType, searchKeywords);
                 return new SearchIntent(itemType, searchKeywords);
             }
         } catch (Exception e) {
-            log.warn("Không thể bóc tách Search Intent bằng AI (dùng fallback): {}", e.getMessage());
+            log.warn("Không thể bóc tách Search Intent bằng AI (chuyển fallback cục bộ): {}", e.getMessage());
         }
-        return new SearchIntent(null, userQuestion);
+        SearchIntent fallbackIntent = buildLocalFallbackIntent(userQuestion);
+        log.info("AI Search Intent [Fallback]: question='{}' -> itemType='{}', keywords='{}'",
+                userQuestion, fallbackIntent.itemType(), fallbackIntent.searchKeywords());
+        return fallbackIntent;
+    }
+
+    /**
+     * Bổ sung biến thể viết tắt / lỗi gõ phổ biến trong tên sản phẩm CSDL (vd: real madrid <-> real marid).
+     */
+    private String enrichSearchAliases(String keywords) {
+        if (keywords == null || keywords.isBlank()) {
+            return "";
+        }
+        String lower = VietnameseTokenizer.normalizeText(keywords);
+        StringBuilder enriched = new StringBuilder(keywords.trim());
+        if (lower.contains("real madrid") && !lower.contains("marid")) {
+            enriched.append(" real marid");
+        }
+        if (lower.contains("doi tuyen") && !lower.contains("dtqg")) {
+            enriched.append(" dtqg");
+        }
+        return enriched.toString().trim();
+    }
+
+    /**
+     * Dự phòng cục bộ (<1ms) khi kênh Flash Lite bị timeout hoặc giới hạn tần suất (RPM),
+     * đảm bảo không làm rớt loại mặt hàng (áo, giày...) hay từ khóa đội bóng của cầu thủ nổi tiếng.
+     */
+    private SearchIntent buildLocalFallbackIntent(String userQuestion) {
+        String norm = VietnameseTokenizer.normalizeText(userQuestion);
+        String padded = " " + norm + " ";
+
+        List<String> detectedTypes = new ArrayList<>();
+        if (padded.contains(" ao ")) detectedTypes.add("áo");
+        if (padded.contains(" giay ")) detectedTypes.add("giày");
+        if (padded.contains(" quan ")) detectedTypes.add("quần");
+        if (padded.contains(" vot ")) detectedTypes.add("vợt");
+        if (padded.contains(" balo ")) detectedTypes.add("balo");
+        if (padded.contains(" gang tay ")) detectedTypes.add("găng tay");
+        if (padded.contains(" van truot ") || padded.contains(" skateboard ")) detectedTypes.add("ván trượt, skateboard");
+        if (padded.contains(" gay danh golf ") || padded.contains(" golf ")) detectedTypes.add("gậy đánh golf, golf");
+
+        StringBuilder keywords = new StringBuilder(userQuestion);
+        if (padded.contains(" cr7 ") || padded.contains(" ronaldo ")) {
+            keywords.append(" bo dao nha real madrid real marid juventus mu al nassr");
+        }
+        if (padded.contains(" messi ")) {
+            keywords.append(" argentina barcelona psg inter miami");
+        }
+        if (padded.contains(" ronaldinho ")) {
+            keywords.append(" brazil dtqg barcelona ac milan psg");
+        }
+        if (padded.contains(" neymar ")) {
+            keywords.append(" brazil dtqg barcelona psg");
+        }
+        if (padded.contains(" mbappe ")) {
+            keywords.append(" phap real madrid real marid psg");
+        }
+
+        String itemType = detectedTypes.isEmpty() ? null : String.join(", ", detectedTypes);
+        return new SearchIntent(itemType, keywords.toString().trim());
     }
 
     /**
@@ -433,7 +652,9 @@ public class SportsAdvisorServiceImpl implements SportsAdvisorService {
 
         for (Product p : products) {
             Map<String, Object> map = new LinkedHashMap<>();
-            map.put("name", p.getName());
+            // Chuẩn hóa NFC để tránh chuỗi NFD trong CSDL (vd: A\u0301o bo\u0301ng đa\u0301) làm AI hoặc bộ khớp tên bị lệch mã ký tự
+            String nfcName = p.getName() != null ? Normalizer.normalize(p.getName(), Normalizer.Form.NFC) : "";
+            map.put("name", nfcName);
             map.put("slug", p.getSlug());
             map.put("price", currencyFormat.format(p.getPrice()));
             map.put("link", "/products/" + p.getSlug());
@@ -494,9 +715,9 @@ public class SportsAdvisorServiceImpl implements SportsAdvisorService {
                                 - Nếu khách hỏi tìm một loại mặt hàng cụ thể (ví dụ: hỏi Giày, hỏi Vợt, hỏi Balo...) mà trong danh sách sản phẩm hiện có của shop KHÔNG CÓ đúng loại mặt hàng đó (danh sách là [] hoặc chỉ có Quả bóng, Áo đấu):
                                   + AI PHẢI THÀNH THẬT thông báo: "Dạ hiện tại shop chưa kinh doanh (hoặc đang tạm hết) mặt hàng [Giày/Vợt] ạ!"
                                   + TUYỆT ĐỐI KHÔNG BẺ LÁI sang chào mời một loại mặt hàng khác một cách gượng ép (khách hỏi giày tuyệt đối không mời mua quả bóng, áo hay vợt).
-                                  + TUYỆT ĐỐI KHÔNG NÓI CÂU "Anh/chị xem thẻ sản phẩm ở ngay bên dưới khung chat để chọn size..." khi shop không có đúng mặt hàng khách cần!
+                                  + TUYỆT ĐỐI KHÔNG NÓI các câu lách mời sang món khác (cấm nói "Nếu anh/chị vẫn yêu thích thiết kế...", "Anh/chị có thể tham khảo thẻ sản phẩm bên dưới...", hay mời mua bóng/áo/giày thay thế) khi shop không có đúng mặt hàng khách cần!
                                   + Hãy tập trung tư vấn kiến thức kỹ thuật chuyên môn hữu ích cho khách (ví dụ: cách chọn form giày cho chân bè, cách chọn size) rồi kết thúc câu trả lời một cách lịch sự, thân thiện.
-                                📦 DANH SÁCH SẢN PHẨM THAM KHẢO HIỆN CÓ CỦA SHOP (Dùng để gợi ý chính xác):
+                                📦 DANH SÁCH SẢN PHẨM THAM KHẢO HIỆN CÓ CỦA SHOP (Nguồn sự thật hiện tại - luôn ưu tiên danh sách này hơn nội dung các tin nhắn cũ trong lịch sử; tối đa 12 món đã lọc sơ bộ, chỉ chọn các món KHỚP NHẤT với nhu cầu khách):
                                 %s
 
                                 HƯỚNG DẪN TƯ VẤN KỸ THUẬT:
@@ -511,8 +732,9 @@ public class SportsAdvisorServiceImpl implements SportsAdvisorService {
                                     * Ví dụ như: Luka Modric gắn với ĐT Croatia, Kevin De Bruyne gắn với ĐT Bỉ và Man City, Son Heung-min gắn với ĐT Hàn Quốc và Tottenham...
                                   + NGUYÊN TẮC GỢI Ý ÁO KHI KHÁCH HỎI CẦU THỦ CỤ THỂ:
                                     * BẮT BUỘC chỉ gợi ý mẫu áo của ĐÚNG Đội tuyển quốc gia hoặc ĐÚNG CLB mà cầu thủ đó từng thi đấu chính thức.
+                                    * Nếu trong danh sách sản phẩm trên có NHIỀU mẫu áo đúng với cầu thủ đó (ví dụ CR7 có cả ĐT Bồ Đào Nha, CLB Real Madrid/REAL MARID, CLB Juventus, MU...), HÃY LIỆT KÊ ĐẦY ĐỦ TẤT CẢ các mẫu áo khớp đó cho khách chọn (không được tự ý bỏ sót mẫu nào có trong danh sách; nhận diện cả tên viết thiếu ký tự nhẹ như REAL MARID = Real Madrid và giữ nguyên tên sản phẩm khi gợi ý).
                                     * Nếu trong danh sách sản phẩm trên chỉ có 1 mẫu áo đúng với cầu thủ đó (ví dụ chỉ có Áo Brazil cho Ronaldinho), thì CHỈ ĐƯỢC GỢI Ý DUY NHẤT mẫu áo đúng đó, TUYỆT ĐỐI KHÔNG gợi ý thêm các áo khác có trong danh sách (như áo Juventus hay áo Bồ Đào Nha) chỉ để cố bán thêm hàng.
-                                    * Nếu trong danh sách sản phẩm hiện tại HOÀN TOÀN KHÔNG CÓ mẫu áo nào thuộc các đội bóng mà cầu thủ đó từng thi đấu: Bạn PHẢI THÀNH THẬT giải thích rằng shop hiện chưa có sẵn mẫu áo của các đội bóng mà cầu thủ đó từng khoác áo, TUYỆT ĐỐI KHÔNG tư vấn áo của một đội bóng khác để in tên họ.
+                                    * Nếu trong danh sách sản phẩm hiện tại HOÀN TOÀN KHÔNG CÓ mẫu áo nào thuộc các đội bóng mà cầu thủ đó từng thi đấu: Bạn PHẢI THÀNH THẬT giải thích rằng shop hiện chưa có sẵn mẫu áo của các đội bóng mà cầu thủ đó từng khoác áo, TUYỆT ĐỐI KHÔNG tư vấn hay gợi ý lách sang mẫu áo của một đội bóng khác (kể cả câu "nếu anh/chị thích thiết kế của áo khác để tự in tên riêng..." cũng BỊ CẤM).
                                   + Giải thích rõ các mẫu áo đấu thun thể thao chuyên dụng của shop có bề mặt vải dệt kim cao cấp, co giãn, thoáng khí và rất thích hợp để in nhiệt tên và số áo sắc nét, bền màu, không bong tróc khi thi đấu.
                                 """
                 .formatted(productContextJson);
@@ -574,14 +796,21 @@ public class SportsAdvisorServiceImpl implements SportsAdvisorService {
             }
         }
 
-        // Ưu tiên 2: Nếu AI không nêu đích danh nhưng có relevantProducts (đã được lọc
-        // & xếp hạng bởi Hybrid Search Engine)
-        if (list.isEmpty() && relevantProducts != null && !relevantProducts.isEmpty()) {
+        // Ưu tiên 2: Nếu AI không nêu đích danh nhưng có relevantProducts (và câu trả lời KHÔNG phải thông báo từ chối/chưa kinh doanh)
+        boolean isUnavailableNotice = lowerReply.contains("chưa kinh doanh")
+                || lowerReply.contains("chưa có sẵn")
+                || lowerReply.contains("không có sẵn")
+                || lowerReply.contains("chưa bán")
+                || lowerReply.contains("tạm hết")
+                || lowerReply.contains("ngoài phạm vi")
+                || lowerReply.contains("từ chối phản hồi");
+
+        if (list.isEmpty() && !isUnavailableNotice && relevantProducts != null && !relevantProducts.isEmpty()) {
             for (Product p : relevantProducts) {
                 if (addedIds.add(p.getId())) {
                     list.add(toSuggestedProduct(p, currencyFormat));
                 }
-                if (list.size() >= 2)
+                if (list.size() >= 3)
                     break;
             }
         }
@@ -625,11 +854,13 @@ public class SportsAdvisorServiceImpl implements SportsAdvisorService {
     private String normalizeForSearch(String text) {
         if (text == null)
             return "";
-        return text.toLowerCase(Locale.ROOT)
+        return Normalizer.normalize(text, Normalizer.Form.NFC)
+                .toLowerCase(Locale.ROOT)
                 .replace("’", "'")
                 .replace("`", "'")
                 .replace("“", "\"")
                 .replace("”", "\"")
+                .replace("real marid", "real madrid")
                 .replaceAll("[^a-z0-9\\u00C0-\\u1EF9\\s]", " ")
                 .replaceAll("\\s+", " ")
                 .trim();

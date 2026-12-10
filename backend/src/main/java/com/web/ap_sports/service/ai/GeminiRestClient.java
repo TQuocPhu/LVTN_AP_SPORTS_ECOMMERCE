@@ -11,20 +11,26 @@ import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.client.RestTemplate;
 
 import java.util.*;
-import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Service Connector giao tiếp trực tiếp với Google Gemini Flash REST API.
+ * Service Connector giao tiếp trực tiếp với Google Gemini Flash REST API theo kiến trúc phân tầng (Model Cascade).
  * Hỗ trợ:
  * 1. Trường system_instruction chuẩn hóa của Google Gemini.
  * 2. Chuẩn hóa lịch sử hội thoại (luân phiên user/model nghiêm ngặt, loại bỏ tin nhắn rỗng) tránh lỗi 400 INVALID_ARGUMENT.
- * 3. Tự động gỡ bỏ thinkingConfig khi gọi dòng model Lite (gemini-3.5-flash-lite) vì model Lite không nhận thinkingBudget=0.
- * 4. Cơ chế Auto-Retry & Cooldown thông minh khi model chính bị 503, 429 hoặc Timeout.
- * 5. Kênh gọi nhanh generateFastContent dành riêng cho tác vụ phụ trợ (Intent / Moderation) dùng flash-lite timeout ngắn.
+ * 3. Tự động gỡ bỏ thinkingConfig khi gọi dòng model Lite (flash-lite) vì model Lite không nhận thinkingBudget=0.
+ * 4. Phân tầng đa model (Primary Flash -> Cascade Flash -> Flash Lite) kèm Cooldown thích ứng theo loại lỗi (404 / 429 RPD / 429 RPM / 503 / Timeout).
+ * 5. Kênh gọi nhanh generateFastContent dành riêng cho tác vụ phụ trợ (Intent / Moderation) dùng flash-lite timeout ngắn 4s.
  */
 @Service
 @Slf4j
 public class GeminiRestClient {
+
+    private static final long COOLDOWN_NOT_FOUND_MS = 6L * 60 * 60 * 1000L;   // 6 giờ nếu model 404/403
+    private static final long COOLDOWN_DAILY_QUOTA_MS = 30L * 60 * 1000L;     // 30 phút nếu hết quota ngày (RPD)
+    private static final long COOLDOWN_RATE_LIMIT_MS = 2L * 60 * 1000L;       // 2 phút nếu chạm ngưỡng phút (RPM)
+    private static final long COOLDOWN_UNAVAILABLE_MS = 5L * 60 * 1000L;      // 5 phút nếu 503 hoặc Timeout/I/O
+    private static final long ELAPSED_FAST_FALLBACK_BUDGET_MS = 8_000L;       // Quá 8s ở tầng trên -> nhảy thẳng xuống chốt chặn cuối
 
     private final GeminiAiConfig geminiAiConfig;
     private final ObjectMapper objectMapper;
@@ -44,10 +50,10 @@ public class GeminiRestClient {
     }
 
     /**
-     * Đánh dấu thời điểm hết hạn cooldown của model chính (gemini-3.5-flash) khi gặp 503/429/Timeout,
-     * giúp các tin nhắn tiếp theo chuyển thẳng sang gemini-3.5-flash-lite phản hồi tức thì (~350ms).
+     * Bản đồ lưu thời điểm hết cooldown (epoch ms) theo từng URL model trong chuỗi phân tầng,
+     * giúp bỏ qua ngay model đang lỗi/hết quota để đi thẳng xuống tầng khỏe mạnh mà không mất độ trễ chờ lỗi lặp lại.
      */
-    private final AtomicLong primaryModelCooldownUntil = new AtomicLong(0L);
+    private final ConcurrentHashMap<String, Long> modelCooldownUntil = new ConcurrentHashMap<>();
 
     public record GeminiMessage(String role, String text) {}
 
@@ -63,6 +69,10 @@ public class GeminiRestClient {
         }
 
         String fallbackUrl = normalizeFallbackGeminiUrl(geminiAiConfig.getFallbackApiUrl());
+        if (fallbackUrl.isBlank()) {
+            log.warn("Chưa cấu hình GEMINI_FALLBACK_MODEL hoặc GEMINI_BASE_ENDPOINT trong .env cho tác vụ nhanh.");
+            return "";
+        }
 
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
@@ -114,8 +124,8 @@ public class GeminiRestClient {
     }
 
     /**
-     * Gọi Gemini Flash với lịch sử hội thoại nhiều lượt (Multi-turn chat).
-     * Tự động thử lại tối đa 3 lần nếu gặp 503 (High Demand), 429 hoặc 400 từ Google Cloud.
+     * Gọi Gemini Flash với lịch sử hội thoại nhiều lượt (Multi-turn chat) theo chuỗi phân tầng đa model.
+     * Tự động hạ tầng (Primary Flash -> Cascade Flash -> Flash Lite) kèm Cooldown thích ứng theo loại lỗi.
      */
     public String generateChatContent(String systemInstruction, List<GeminiMessage> conversationHistory, double temperature, int maxOutputTokens) {
         String apiKey = geminiAiConfig.getApiKey();
@@ -134,56 +144,51 @@ public class GeminiRestClient {
         headers.setContentType(MediaType.APPLICATION_JSON);
         headers.set("X-goog-api-key", apiKey);
 
-        int maxRetries = 2;
         long now = System.currentTimeMillis();
-        boolean primaryInCooldown = now < primaryModelCooldownUntil.get();
-
-        String primaryUrl = normalizePrimaryGeminiUrl(geminiAiConfig.getApiUrl());
         String fallbackUrl = normalizeFallbackGeminiUrl(geminiAiConfig.getFallbackApiUrl());
+        List<String> activeTiers = selectActiveTiers(resolveTierUrls(fallbackUrl), fallbackUrl, now);
+        if (activeTiers.isEmpty()) {
+            log.error("Chưa cấu hình endpoint Gemini (GEMINI_API_URL / GEMINI_BASE_ENDPOINT) trong backend/.env");
+            return "Tính năng AI đang được bảo trì hoặc chưa cấu hình endpoint. Vui lòng thử lại sau.";
+        }
 
         boolean forceSingleTurn = false;
         boolean disableThinkingConfig = false;
+        long requestStartedAt = System.currentTimeMillis();
 
-        for (int attempt = 1; attempt <= maxRetries; attempt++) {
-            // Chọn URL theo thứ tự: nếu model chính đang bị 503 cooldown hoặc từ lần thử thứ 2 trở đi -> dùng thẳng gemini-3.5-flash-lite
-            String currentUrl = (attempt == 1 && !primaryInCooldown) ? primaryUrl : fallbackUrl;
+        for (int i = 0; i < activeTiers.size(); i++) {
+            String currentUrl = activeTiers.get(i);
+            int attempt = i + 1;
+            boolean isLastTier = (i == activeTiers.size() - 1) || currentUrl.equals(fallbackUrl);
             boolean isLiteModel = currentUrl.toLowerCase(Locale.ROOT).contains("lite");
 
-            // Xây dựng requestBody phù hợp với từng model (tuyệt đối không gửi thinkingBudget=0 cho model -lite hoặc khi retry lỗi 400)
+            // Nếu tầng trên đã tốn quá ngân sách thời gian chờ lỗi (ví dụ Timeout 10s), bỏ qua các tầng Flash giữa để nhảy thẳng xuống chốt chặn Lite
+            if (i > 0 && !isLastTier && (System.currentTimeMillis() - requestStartedAt) >= ELAPSED_FAST_FALLBACK_BUDGET_MS) {
+                log.info("Đã chờ {} ms ở tầng trước, nhảy thẳng xuống model chốt chặn cuối ({})...",
+                        System.currentTimeMillis() - requestStartedAt, extractModelSlug(fallbackUrl));
+                continue;
+            }
+
             List<Map<String, Object>> activeContents = forceSingleTurn
                     ? buildNormalizedContents(conversationHistory, true)
                     : normalizedContents;
 
-            Map<String, Object> requestBody = new LinkedHashMap<>();
-            if (systemInstruction != null && !systemInstruction.isBlank()) {
-                requestBody.put("system_instruction", Map.of(
-                        "parts", List.of(Map.of("text", systemInstruction.trim()))
-                ));
-            }
-            requestBody.put("contents", activeContents);
-
-            Map<String, Object> generationConfig = new LinkedHashMap<>();
-            generationConfig.put("temperature", Math.max(0.0, Math.min(1.0, temperature)));
-            generationConfig.put("maxOutputTokens", Math.max(32, Math.min(4096, maxOutputTokens)));
-            // Chỉ gắn thinkingConfig cho model chuẩn ở lần thử đầu tiên; model -lite không hỗ trợ thinkingBudget=0 (sẽ báo 400 INVALID_ARGUMENT)
-            if (!isLiteModel && !disableThinkingConfig && attempt == 1) {
-                generationConfig.put("thinkingConfig", Map.of("thinkingBudget", 0));
-            }
-            requestBody.put("generationConfig", generationConfig);
-
+            Map<String, Object> requestBody = buildGenerationRequestBody(
+                    systemInstruction, activeContents, temperature, maxOutputTokens, isLiteModel || disableThinkingConfig
+            );
             HttpEntity<Map<String, Object>> entity = new HttpEntity<>(requestBody, headers);
 
             try {
-                long startTime = System.currentTimeMillis();
+                long callStart = System.currentTimeMillis();
                 ResponseEntity<String> response = restTemplate.exchange(
                         currentUrl,
                         HttpMethod.POST,
                         entity,
                         String.class
                 );
-                long duration = System.currentTimeMillis() - startTime;
-                log.info("Gemini AI phản hồi thành công trong {} ms (Attempt: {}, URL: {}, HTTP: {})",
-                        duration, attempt, currentUrl, response.getStatusCode());
+                long duration = System.currentTimeMillis() - callStart;
+                log.info("Gemini AI phản hồi thành công trong {} ms (Tầng {}/{}: {}, HTTP: {})",
+                        duration, attempt, activeTiers.size(), extractModelSlug(currentUrl), response.getStatusCode());
 
                 if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
                     String extracted = extractTextFromResponse(response.getBody());
@@ -199,38 +204,41 @@ public class GeminiRestClient {
                 int status = ex.getStatusCode().value();
                 String errorBody = ex.getResponseBodyAsString();
 
-                // Nếu model chính gặp 503 (Service Unavailable) hoặc 429 (Rate Limit), đặt cooldown 2 phút để các câu sau gọi thẳng sang flash-lite
-                if ((status == 503 || status == 429) && currentUrl.equals(primaryUrl)) {
-                    primaryModelCooldownUntil.set(System.currentTimeMillis() + 120_000L);
+                // Đặt cooldown thích ứng theo lỗi cho các tầng trên (không khóa cứng chốt chặn cuối)
+                if (!currentUrl.equals(fallbackUrl)) {
+                    long cooldownMs = resolveCooldownMs(status, errorBody);
+                    if (cooldownMs > 0) {
+                        markModelCooldown(currentUrl, cooldownMs, "HTTP " + status);
+                    }
                 }
 
-                // Nếu gặp 400 BAD_REQUEST, tắt ngay thinkingConfig và rút gọn lịch sử hội thoại về câu hỏi cuối cùng
+                // Nếu gặp 400 BAD_REQUEST, tắt thinkingConfig và rút gọn lịch sử hội thoại khi thử tầng kế tiếp
                 if (status == 400) {
                     disableThinkingConfig = true;
                     forceSingleTurn = true;
                 }
 
-                if ((status == 503 || status == 429 || status == 404 || status == 400) && attempt < maxRetries) {
-                    // Khi chuyển từ model chính sang model dự phòng khác endpoint thì gọi ngay lập tức (0ms delay)
-                    log.warn("Google Gemini phản hồi HTTP {} tại lần {} (URL: {}). Tự động chuyển ngay sang model dự phòng (lần {})...",
-                            status, attempt, currentUrl, attempt + 1);
+                if ((status == 503 || status == 429 || status == 404 || status == 403 || status == 400) && !isLastTier) {
+                    log.warn("Google Gemini phản hồi HTTP {} tại tầng {}/{} ({}). Tự động hạ tầng ngay...",
+                            status, attempt, activeTiers.size(), extractModelSlug(currentUrl));
                     continue;
                 }
 
-                log.error("Lỗi HTTP khi gọi Google Gemini API (Attempt {}, URL {}): {} - Body: {}",
-                        attempt, currentUrl, ex.getStatusCode(), errorBody);
+                log.error("Lỗi HTTP khi gọi Google Gemini API (Tầng {}/{}: {}): {} - Body: {}",
+                        attempt, activeTiers.size(), extractModelSlug(currentUrl), ex.getStatusCode(), errorBody);
                 return "Hệ thống AI đang tạm thời gián đoạn kết nối. Vui lòng thử lại sau ít phút.";
 
             } catch (org.springframework.web.client.ResourceAccessException ex) {
-                if (currentUrl.equals(primaryUrl)) {
-                    primaryModelCooldownUntil.set(System.currentTimeMillis() + 120_000L);
+                if (!currentUrl.equals(fallbackUrl)) {
+                    markModelCooldown(currentUrl, COOLDOWN_UNAVAILABLE_MS, "Timeout/I/O");
                 }
-                log.warn("Google Gemini bị timeout/I/O error tại lần {} (URL: {}): {}", attempt, currentUrl, ex.getMessage());
-                if (attempt < maxRetries) {
-                    log.info("Chuyển ngay sang model dự phòng (lần {}) sau khi model chính timeout...", attempt + 1);
+                log.warn("Google Gemini bị timeout/I/O tại tầng {}/{} ({}): {}",
+                        attempt, activeTiers.size(), extractModelSlug(currentUrl), ex.getMessage());
+                if (!isLastTier) {
+                    log.info("Chuyển sang tầng dự phòng sau khi tầng {} bị timeout...", extractModelSlug(currentUrl));
                     continue;
                 }
-                log.error("Hết số lần thử kết nối Google Gemini do Timeout.");
+                log.error("Hết số tầng kết nối Google Gemini do Timeout.");
                 return "Xin lỗi, kết nối tới trợ lý AI mất nhiều thời gian hơn dự kiến. Bạn vui lòng thử lại sau giây lát nhé.";
 
             } catch (Exception ex) {
@@ -240,6 +248,136 @@ public class GeminiRestClient {
         }
 
         return "Hệ thống AI đang tạm thời gián đoạn kết nối do nhu cầu truy cập tăng cao. Vui lòng thử lại sau ít phút.";
+    }
+
+    /**
+     * Xây dựng payload chuẩn cho Gemini API (tự động bỏ thinkingBudget=0 với dòng Lite hoặc khi đã tắt cờ).
+     */
+    private Map<String, Object> buildGenerationRequestBody(
+            String systemInstruction,
+            List<Map<String, Object>> contents,
+            double temperature,
+            int maxOutputTokens,
+            boolean skipThinkingConfig
+    ) {
+        Map<String, Object> requestBody = new LinkedHashMap<>();
+        if (systemInstruction != null && !systemInstruction.isBlank()) {
+            requestBody.put("system_instruction", Map.of(
+                    "parts", List.of(Map.of("text", systemInstruction.trim()))
+            ));
+        }
+        requestBody.put("contents", contents);
+
+        Map<String, Object> generationConfig = new LinkedHashMap<>();
+        generationConfig.put("temperature", Math.max(0.0, Math.min(1.0, temperature)));
+        generationConfig.put("maxOutputTokens", Math.max(32, Math.min(4096, maxOutputTokens)));
+        if (!skipThinkingConfig) {
+            generationConfig.put("thinkingConfig", Map.of("thinkingBudget", 0));
+        }
+        requestBody.put("generationConfig", generationConfig);
+        return requestBody;
+    }
+
+    /**
+     * Xây dựng chuỗi phân tầng model theo thứ tự: Primary Flash -> Cascade Flash -> Flash Lite (chốt chặn cuối).
+     */
+    private List<String> resolveTierUrls(String fallbackUrl) {
+        Set<String> ordered = new LinkedHashSet<>();
+        String primaryUrl = normalizePrimaryGeminiUrl(geminiAiConfig.getApiUrl());
+        if (!primaryUrl.isBlank()) {
+            ordered.add(primaryUrl);
+        }
+        for (String model : geminiAiConfig.getCascadeModelList()) {
+            String tierUrl = geminiAiConfig.buildModelApiUrl(model);
+            if (!tierUrl.isBlank() && !tierUrl.equals(fallbackUrl)) {
+                ordered.add(tierUrl);
+            }
+        }
+        if (!fallbackUrl.isBlank()) {
+            ordered.add(fallbackUrl);
+        }
+        return new ArrayList<>(ordered);
+    }
+
+    /**
+     * Lọc bỏ các model tầng trên đang trong thời gian cooldown; luôn đảm bảo chốt chặn cuối (Flash Lite) khả dụng.
+     */
+    private List<String> selectActiveTiers(List<String> allTiers, String fallbackUrl, long now) {
+        List<String> active = new ArrayList<>();
+        for (String url : allTiers) {
+            if (url.equals(fallbackUrl)) {
+                continue;
+            }
+            Long until = modelCooldownUntil.get(url);
+            if (until == null || now >= until) {
+                if (until != null) {
+                    modelCooldownUntil.remove(url, until);
+                }
+                active.add(url);
+            }
+        }
+        if (!fallbackUrl.isBlank()) {
+            active.add(fallbackUrl);
+        }
+        return active;
+    }
+
+    /**
+     * Xác định thời gian cooldown thích ứng theo mã lỗi HTTP và nội dung quota trả về từ Google.
+     */
+    private long resolveCooldownMs(int status, String errorBody) {
+        if (status == 404 || status == 403) {
+            return COOLDOWN_NOT_FOUND_MS;
+        }
+        if (status == 429) {
+            String lower = errorBody != null ? errorBody.toLowerCase(Locale.ROOT) : "";
+            boolean isDailyLimit = lower.contains("perday")
+                    || lower.contains("per_day")
+                    || lower.contains("per day")
+                    || lower.contains("daily")
+                    || lower.contains("requests_per_day")
+                    || lower.contains("requests per day")
+                    || lower.contains("rpd");
+            return isDailyLimit ? COOLDOWN_DAILY_QUOTA_MS : COOLDOWN_RATE_LIMIT_MS;
+        }
+        if (status == 503) {
+            return COOLDOWN_UNAVAILABLE_MS;
+        }
+        return 0L;
+    }
+
+    private void markModelCooldown(String url, long durationMs, String reason) {
+        long until = System.currentTimeMillis() + durationMs;
+        modelCooldownUntil.put(url, until);
+        log.info("Đặt cooldown {} giây cho model {} (lý do: {})", durationMs / 1000L, extractModelSlug(url), reason);
+    }
+
+    /**
+     * Kiểm tra một model/URL có đang trong giai đoạn tạm nghỉ hay không (hỗ trợ kiểm thử và giám sát).
+     */
+    public boolean isModelInCooldown(String modelUrl) {
+        Long until = modelCooldownUntil.get(modelUrl);
+        return until != null && System.currentTimeMillis() < until;
+    }
+
+    /**
+     * Xóa toàn bộ trạng thái cooldown hiện tại (phục vụ kiểm thử hoặc reset cấu hình).
+     */
+    public void clearCooldowns() {
+        modelCooldownUntil.clear();
+    }
+
+    private String extractModelSlug(String url) {
+        if (url == null || url.isBlank()) {
+            return "unknown";
+        }
+        int modelsIdx = url.indexOf("/models/");
+        if (modelsIdx >= 0) {
+            String tail = url.substring(modelsIdx + "/models/".length());
+            int colonIdx = tail.indexOf(':');
+            return colonIdx > 0 ? tail.substring(0, colonIdx) : tail;
+        }
+        return url;
     }
 
     /**
@@ -302,16 +440,13 @@ public class GeminiRestClient {
 
     private String normalizePrimaryGeminiUrl(String url) {
         if (url == null || url.isBlank()) {
-            return "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent";
+            return geminiAiConfig.buildModelApiUrl(geminiAiConfig.getModel());
         }
-        return url.replace("gemini-3.8-flash:", "gemini-3.5-flash:");
+        return url.trim();
     }
 
     private String normalizeFallbackGeminiUrl(String url) {
-        if (url == null || url.isBlank()) {
-            return "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent";
-        }
-        return url.replace("gemini-2.5-flash-lite", "gemini-3.5-flash-lite");
+        return url == null ? "" : url.trim();
     }
 
     /**

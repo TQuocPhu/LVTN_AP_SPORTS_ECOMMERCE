@@ -282,6 +282,116 @@ public class AiSportsAdvisorAndModerationTest {
             assertEquals("Giày đá bóng Nike Mercurial Vapor 15", response.getSuggestedProducts().get(0).getName());
             verify(chatMessageRepository, times(2)).save(any(ChatMessage.class)); // 1 tin nhắn user + 1 tin nhắn bot
         }
+
+        @Test
+        @DisplayName("TC-AI-ADV-03: Hỏi áo theo cầu thủ (Ronaldinho/Messi) -> Không làm sót Áo ĐTQG Brazil dù từ khóa mở rộng dài")
+        void testAdvise_PlayerJersey_ShouldIncludeAbbreviatedNationalTeamJersey() {
+            Category footballCat = Category.builder().id(1L).name("Áo bóng đá").build();
+            Product juve = Product.builder().id(101L).name("Áo bóng đá CLB JUVENTUS màu Đen").slug("ao-juve").price(new BigDecimal("250000")).category(footballCat).status("in_stock").build();
+            Product arsenal = Product.builder().id(102L).name("Áo bóng đá CLB ARSENAL Đỏ").slug("ao-arsenal").price(new BigDecimal("250000")).category(footballCat).status("in_stock").build();
+            Product mu = Product.builder().id(103L).name("Áo bóng đá CLB MU Đỏ").slug("ao-mu").price(new BigDecimal("250000")).category(footballCat).status("in_stock").build();
+            Product real = Product.builder().id(104L).name("Áo bóng đá CLB Real Madrid Trắng").slug("ao-real").price(new BigDecimal("250000")).category(footballCat).status("in_stock").build();
+            Product brazil = Product.builder().id(105L).name("Áo ĐTQG Brazil Vàng Xanh").slug("ao-dtqg-brazil").price(new BigDecimal("260000")).category(footballCat).status("in_stock").build();
+
+            when(productRepository.findAllInStockProductsWithCategories()).thenReturn(List.of(juve, arsenal, mu, real, brazil));
+            when(productVariantRepository.findByProductIdIn(anyList())).thenReturn(Collections.emptyList());
+            when(chatMessageRepository.findRecentMessagesByUserId(eq(sampleUser.getId()), any(PageRequest.class)))
+                    .thenReturn(Collections.emptyList());
+
+            // Search Intent trả về danh sách từ khóa mở rộng dài (có tên Brazil, Barcelona, Argentina, PSG...)
+            when(geminiRestClient.generateFastContent(isNull(), anyString(), anyDouble(), anyInt()))
+                    .thenReturn("{\"item_type\":\"áo\",\"search_keywords\":\"áo bóng đá đội tuyển dtqg brazil barcelona ac milan psg argentina inter miami ronaldinho messi\"}");
+            when(geminiRestClient.generateChatContent(anyString(), anyList(), anyDouble(), anyInt()))
+                    .thenReturn("Dạ shop có sẵn Áo ĐTQG Brazil Vàng Xanh rất phù hợp để in tên và số của Ronaldinho ạ!");
+
+            AiSportsAdvisorRequest request = AiSportsAdvisorRequest.builder()
+                    .question("Shop có mẫu áo nào hợp để in tên và số của Ronaldinho hoặc Messi không?")
+                    .build();
+
+            AiSportsAdvisorResponse response = sportsAdvisorService.advise(request, sampleUser);
+
+            // Xác minh System Instruction gửi lên Gemini có chứa Áo ĐTQG Brazil
+            verify(geminiRestClient).generateChatContent(
+                    argThat(sysPrompt -> sysPrompt.contains("Áo ĐTQG Brazil Vàng Xanh")),
+                    anyList(),
+                    anyDouble(),
+                    anyInt()
+            );
+            assertEquals(1, response.getSuggestedProducts().size());
+            assertEquals("Áo ĐTQG Brazil Vàng Xanh", response.getSuggestedProducts().get(0).getName());
+        }
+
+        @Test
+        @DisplayName("TC-AI-ADV-04: Hỏi mặt hàng shop không kinh doanh -> Truyền danh sách rỗng [] và không gắn thẻ gợi ý bừa")
+        void testAdvise_UnavailableCategory_ShouldNotSuggestUnrelatedCards() {
+            Category footballCat = Category.builder().id(1L).name("Giày đá bóng").build();
+            Product shoe = Product.builder().id(201L).name("Giày Kelme TF").slug("giay-kelme-tf").price(new BigDecimal("799000")).category(footballCat).status("in_stock").build();
+
+            when(productRepository.findAllInStockProductsWithCategories()).thenReturn(List.of(shoe));
+            when(productVariantRepository.findByProductIdIn(anyList())).thenReturn(Collections.emptyList());
+            when(chatMessageRepository.findRecentMessagesByUserId(eq(sampleUser.getId()), any(PageRequest.class)))
+                    .thenReturn(Collections.emptyList());
+
+            when(geminiRestClient.generateFastContent(isNull(), anyString(), anyDouble(), anyInt()))
+                    .thenReturn("{\"item_type\":\"ván trượt, skateboard, gậy đánh golf\",\"search_keywords\":\"ván trượt skateboard gậy đánh golf\"}");
+            when(geminiRestClient.generateChatContent(anyString(), anyList(), anyDouble(), anyInt()))
+                    .thenReturn("Dạ hiện tại AP Sports chưa kinh doanh mặt hàng ván trượt skateboard hay gậy đánh golf ạ.");
+
+            AiSportsAdvisorRequest request = AiSportsAdvisorRequest.builder()
+                    .question("Shop có bán ván trượt skateboard hoặc gậy đánh golf không?")
+                    .build();
+
+            AiSportsAdvisorResponse response = sportsAdvisorService.advise(request, sampleUser);
+
+            verify(geminiRestClient).generateChatContent(
+                    argThat(sysPrompt -> sysPrompt.contains("[]")),
+                    anyList(),
+                    anyDouble(),
+                    anyInt()
+            );
+            assertTrue(response.getSuggestedProducts().isEmpty());
+        }
+
+        @Test
+        @DisplayName("TC-AI-ADV-05: Hỏi combo nhiều món -> Phân bổ cân bằng cả áo và giày tới tối đa 10 sản phẩm cho Gemini")
+        void testAdvise_ComboRequest_ShouldBalanceUpToTenProductsAcrossTypes() {
+            Category shoeCat = Category.builder().id(1L).name("Giày đá bóng").build();
+            Category jerseyCat = Category.builder().id(2L).name("Áo bóng đá").build();
+
+            List<Product> catalog = new ArrayList<>();
+            for (int i = 1; i <= 6; i++) {
+                catalog.add(Product.builder().id(300L + i).name("Giày sân cỏ nhân tạo TF Mẫu " + i)
+                        .slug("giay-tf-" + i).price(new BigDecimal("900000")).category(shoeCat).status("in_stock").build());
+                catalog.add(Product.builder().id(400L + i).name("Áo thi đấu bóng đá Mẫu " + i)
+                        .slug("ao-dau-" + i).price(new BigDecimal("250000")).category(jerseyCat).status("in_stock").build());
+            }
+
+            when(productRepository.findAllInStockProductsWithCategories()).thenReturn(catalog);
+            when(productVariantRepository.findByProductIdIn(anyList())).thenReturn(Collections.emptyList());
+            when(chatMessageRepository.findRecentMessagesByUserId(eq(sampleUser.getId()), any(PageRequest.class)))
+                    .thenReturn(Collections.emptyList());
+
+            when(geminiRestClient.generateFastContent(isNull(), anyString(), anyDouble(), anyInt()))
+                    .thenReturn("{\"item_type\":\"áo, giày\",\"search_keywords\":\"áo bóng đá giày sân cỏ nhân tạo tf\"}");
+            when(geminiRestClient.generateChatContent(anyString(), anyList(), anyDouble(), anyInt()))
+                    .thenReturn("Dạ anh/chị có thể chọn Áo thi đấu bóng đá Mẫu 1 cùng Giày sân cỏ nhân tạo TF Mẫu 1 ạ.");
+
+            AiSportsAdvisorRequest request = AiSportsAdvisorRequest.builder()
+                    .question("Tư vấn giúp mình bộ đồ đá bóng và đôi giày đá sân cỏ nhân tạo trời mưa")
+                    .build();
+
+            sportsAdvisorService.advise(request, sampleUser);
+
+            verify(geminiRestClient).generateChatContent(
+                    argThat(sysPrompt -> sysPrompt.contains("Áo thi đấu bóng đá Mẫu 1")
+                            && sysPrompt.contains("Giày sân cỏ nhân tạo TF Mẫu 1")
+                            && sysPrompt.contains("Áo thi đấu bóng đá Mẫu 5")
+                            && sysPrompt.contains("Giày sân cỏ nhân tạo TF Mẫu 5")),
+                    anyList(),
+                    anyDouble(),
+                    anyInt()
+            );
+        }
     }
 
     // =========================================================================
