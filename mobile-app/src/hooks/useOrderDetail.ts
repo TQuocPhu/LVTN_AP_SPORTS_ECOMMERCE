@@ -2,8 +2,13 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { appAlert } from '../context/AlertContext';
 import { useCart } from '../context/CartContext';
 import { customerOrderController } from '../controllers/customer-order-controller';
-import { DeliveryReview, Order, ReorderResponse } from '../types';
+import { DeliveryReview, Order } from '../types';
 import { subscribeOrderRealtime } from '../services/orderRealtimeSocket';
+import {
+  MIN_MOBILE_RETURN_REASON_LENGTH,
+  MOBILE_RETURN_REASON_PRESETS,
+  resolveMobileReturnEligibility,
+} from '../utils/orderReturn';
 import {
   getMobileOrderStatusBadge,
   getMobilePaymentMethodLabel,
@@ -40,6 +45,10 @@ export const useOrderDetail = (orderIdentifier: string) => {
   });
   const [isMapInteracting, setIsMapInteracting] = useState<boolean>(false);
   const [isDeliveryReviewModalOpen, setIsDeliveryReviewModalOpen] = useState<boolean>(false);
+  const [returnModalVisible, setReturnModalVisible] = useState<boolean>(false);
+  const [returnReason, setReturnReason] = useState<string>('');
+  const [returnReasonError, setReturnReasonError] = useState<string | null>(null);
+  const [returning, setReturning] = useState<boolean>(false);
 
   const fetchOrderDetail = useCallback(() => {
     setLoading(true);
@@ -148,6 +157,8 @@ export const useOrderDetail = (orderIdentifier: string) => {
       String(order.status || '').toLowerCase()
     )
   );
+  const returnEligibility = resolveMobileReturnEligibility(order);
+  const canReturn = returnEligibility.canReturn;
   const orderStatusBadge = getMobileOrderStatusBadge(order?.status);
   const paymentStatusBadge = getMobilePaymentStatusBadge(order?.paymentStatus);
   const paymentMethodLabel = getMobilePaymentMethodLabel(order?.paymentMethod);
@@ -232,6 +243,51 @@ export const useOrderDetail = (orderIdentifier: string) => {
     setOrder((prev) => (prev ? { ...prev, deliveryReview: review } : prev));
   }, []);
 
+  const handleOpenReturnModal = useCallback(() => {
+    setReturnReason('');
+    setReturnReasonError(null);
+    setReturnModalVisible(true);
+  }, []);
+
+  const handleCloseReturnModal = useCallback(() => {
+    setReturnModalVisible(false);
+    setReturnReasonError(null);
+  }, []);
+
+  const handleChangeReturnReason = useCallback((val: string) => {
+    setReturnReasonError(null);
+    setReturnReason(val);
+  }, []);
+
+  const handleSelectReturnPreset = useCallback((preset: string) => {
+    setReturnReasonError(null);
+    setReturnReason(preset);
+  }, []);
+
+  const handleSubmitReturnOrder = useCallback(async () => {
+    if (!order?.orderCode) return;
+    const trimmed = returnReason.trim();
+    if (trimmed.length < MIN_MOBILE_RETURN_REASON_LENGTH) {
+      setReturnReasonError(
+        `Vui lòng nhập lý do trả hàng (tối thiểu ${MIN_MOBILE_RETURN_REASON_LENGTH} ký tự).`
+      );
+      return;
+    }
+    try {
+      setReturning(true);
+      const res = await customerOrderController.returnOrder(order.orderCode, trimmed);
+      if (res?.data) {
+        setOrder(res.data);
+      }
+      setReturnModalVisible(false);
+      appAlert('Thành công', `Đã gửi yêu cầu trả hàng / hoàn tiền cho đơn #${order.orderCode}.`);
+    } catch (err: any) {
+      appAlert('Lỗi', err?.response?.data?.message || 'Không thể gửi yêu cầu trả hàng.');
+    } finally {
+      setReturning(false);
+    }
+  }, [order, returnReason]);
+
   return {
     order,
     loading,
@@ -247,6 +303,18 @@ export const useOrderDetail = (orderIdentifier: string) => {
     canComplete,
     canCancel,
     canReorder,
+    canReturn,
+    returnEligibility,
+    returnModalVisible,
+    returnReason,
+    returnReasonError,
+    returning,
+    returnReasonPresets: MOBILE_RETURN_REASON_PRESETS,
+    handleOpenReturnModal,
+    handleCloseReturnModal,
+    handleChangeReturnReason,
+    handleSelectReturnPreset,
+    handleSubmitReturnOrder,
     orderStatusBadge,
     paymentStatusBadge,
     paymentMethodLabel,

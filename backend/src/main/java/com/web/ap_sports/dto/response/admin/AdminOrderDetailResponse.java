@@ -71,6 +71,7 @@ public class AdminOrderDetailResponse {
     private List<OrderItemResponse> items;
     private List<OrderStatusHistoryResponse> statusHistories;
 
+    private LocalDateTime deliveredAt;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }

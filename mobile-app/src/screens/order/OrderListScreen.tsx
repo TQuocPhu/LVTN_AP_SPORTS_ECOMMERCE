@@ -19,6 +19,7 @@ import { useAuth } from '../../context/AuthContext';
 import { OrderListTabs } from '../../components/order/OrderListTabs';
 import { OrderCard } from '../../components/order/OrderCard';
 import { ReorderResultModal } from '../../components/order/ReorderResultModal';
+import { ReturnOrderModal } from '../../components/order/ReturnOrderModal';
 import { RequireLoginView } from '../../components/common/RequireLoginView';
 import { HomeHeader } from '../../components/home/HomeHeader';
 
@@ -47,6 +48,15 @@ export const OrderListScreen: React.FC = () => {
     canReorder,
     handleReorder,
     handleCloseReorderModal,
+    getReturnEligibility,
+    returningCode,
+    returnModalState,
+    returnReasonPresets,
+    handleOpenReturnModal,
+    handleCloseReturnModal,
+    handleChangeReturnReason,
+    handleSelectReturnPreset,
+    handleSubmitReturnOrder,
   } = useCustomerOrders();
 
   if (!isAuthenticated) {
@@ -119,21 +129,29 @@ export const OrderListScreen: React.FC = () => {
               tintColor={colors.primary}
             />
           }
-          renderItem={({ item }) => (
-            <OrderCard
-              order={item}
-              badge={getStatusBadge(item.status)}
-              canReorder={canReorder(item)}
-              reordering={reorderingCode === item.orderCode}
-              onReorder={() => handleReorder(item.orderCode)}
-              onPress={() =>
-                navigation.navigate('OrderDetail', {
-                  orderCode: item.orderCode,
-                  orderId: item.id,
-                })
-              }
-            />
-          )}
+          renderItem={({ item }) => {
+            const returnInfo = getReturnEligibility(item);
+            return (
+              <OrderCard
+                order={item}
+                badge={getStatusBadge(item.status)}
+                canReorder={canReorder(item)}
+                reordering={reorderingCode === item.orderCode}
+                onReorder={() => handleReorder(item.orderCode)}
+                canReturn={returnInfo.canReturn}
+                isReturnExpired={returnInfo.isExpired}
+                returnEligibilityNote={returnInfo.note}
+                returning={returningCode === item.orderCode}
+                onReturn={() => handleOpenReturnModal(item)}
+                onPress={() =>
+                  navigation.navigate('OrderDetail', {
+                    orderCode: item.orderCode,
+                    orderId: item.id,
+                  })
+                }
+              />
+            );
+          }}
         />
       )}
 
@@ -152,6 +170,22 @@ export const OrderListScreen: React.FC = () => {
           handleCloseReorderModal();
           navigation.navigate('MainTabs', { screen: 'CartTab' });
         }}
+      />
+
+      <ReturnOrderModal
+        visible={returnModalState.visible}
+        orderCode={returnModalState.order?.orderCode || ''}
+        reason={returnModalState.reason}
+        reasonError={returnModalState.reasonError}
+        reasonPresets={returnReasonPresets}
+        eligibilityNote={returnModalState.eligibilityNote}
+        submitting={Boolean(
+          returnModalState.order && returningCode === returnModalState.order.orderCode
+        )}
+        onChangeReason={handleChangeReturnReason}
+        onSelectPreset={handleSelectReturnPreset}
+        onSubmit={handleSubmitReturnOrder}
+        onClose={handleCloseReturnModal}
       />
     </View>
   );

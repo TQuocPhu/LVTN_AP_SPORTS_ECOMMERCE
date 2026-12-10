@@ -41,6 +41,7 @@ import { OrderItem } from "@/types/order";
 import { CustomerOrderDetailModalUI } from "./CustomerOrderDetailModalUI";
 import { CustomerOrderReviewModalUI } from "./CustomerOrderReviewModalUI";
 import { CustomerReorderResultModalUI } from "./CustomerReorderResultModalUI";
+import { CustomerOrderActionModalUI } from "./CustomerOrderActionModalUI";
 import { OrderInvoicePreviewModalUI } from "@/components/common/order/OrderInvoicePreviewModalUI";
 import { DeliveryReviewModal } from "./DeliveryReviewModal";
 import PageHeaderBanner from "@/components/ui/PageHeaderBanner";
@@ -73,13 +74,19 @@ export function CustomerOrdersContentUI() {
     reorderingCode,
     toastMessage,
     actionModal,
-    setActionModal,
+    actionReasonError,
+    returnReasonPresets,
     handleTabChange,
     handleOpenDetailModal,
     handleCloseDetailModal,
     handleOpenActionModal,
     handleCloseActionModal,
+    handleActionReasonChange,
+    handleSelectReturnReasonPreset,
     handleConfirmAction,
+    canCancelOrder,
+    canReturnOrder,
+    getReturnEligibilityInfo,
     deliveryReviewOrder,
     isDeliveryReviewModalOpen,
     handleOpenDeliveryReviewModal,
@@ -410,12 +417,9 @@ export function CustomerOrdersContentUI() {
           <div className="space-y-4">
             {orders.map((order) => {
               const currentStatus = order.status?.toLowerCase() || "";
-              const isCancelable = [
-                "pending",
-                "confirmed",
-                "processing",
-              ].includes(currentStatus);
-              const isReturnable = currentStatus === "delivered";
+              const isCancelable = canCancelOrder(order);
+              const returnInfo = getReturnEligibilityInfo(order);
+              const isReturnable = returnInfo.canReturn;
 
               const paymentInfo = getPaymentDisplayInfo(
                 order.paymentMethod,
@@ -705,6 +709,19 @@ export function CustomerOrdersContentUI() {
                           <span>Trả Hàng</span>
                         </button>
                       )}
+
+                      {returnInfo.note && (
+                        <span
+                          className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border ${
+                            returnInfo.isExpired
+                              ? "bg-slate-100 dark:bg-slate-800/70 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700"
+                              : "bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/50"
+                          }`}
+                        >
+                          <Clock className="w-3 h-3 shrink-0" />
+                          <span>{returnInfo.note}</span>
+                        </span>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -749,6 +766,11 @@ export function CustomerOrdersContentUI() {
           canReorder={selectedOrder ? canReorder(selectedOrder) : false}
           reordering={Boolean(selectedOrder && reorderingCode === selectedOrder.orderCode)}
           onReorder={handleReorder}
+          canCancel={selectedOrder ? canCancelOrder(selectedOrder) : false}
+          canReturn={selectedOrder ? canReturnOrder(selectedOrder) : false}
+          returnEligibilityNote={
+            selectedOrder ? getReturnEligibilityInfo(selectedOrder).note : null
+          }
           onOpenInvoice={(targetOrder) => invoiceModal.openInvoiceModal(targetOrder, 'A4')}
           onClose={handleCloseDetailModal}
           onOpenActionModal={handleOpenActionModal}
@@ -810,108 +832,30 @@ export function CustomerOrdersContentUI() {
           orderCode={invoiceModal.printableOrder?.orderCode}
           format={invoiceModal.format}
           previewHtml={invoiceModal.previewHtml}
+          previewHeightPx={invoiceModal.previewHeightPx}
           variant="customer"
           onChangeFormat={invoiceModal.setFormat}
+          onPreviewLoad={invoiceModal.handlePreviewIframeLoad}
           onPrint={invoiceModal.handlePrint}
           onClose={invoiceModal.closeInvoiceModal}
         />
 
-        {/* Confirmation Modal for Cancel, Return, or Complete */}
-        {actionModal.type && actionModal.order && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs">
-            <div className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl p-6 space-y-4 my-auto transition-colors">
-              <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
-                <h3 className="font-black text-base uppercase flex items-center gap-2">
-                  {actionModal.type === "complete" ? (
-                    <CircleCheck className="w-5 h-5 text-emerald-500" />
-                  ) : (
-                    <AlertCircle className="w-5 h-5 text-orange-500" />
-                  )}
-                  <span>
-                    {actionModal.type === "cancel"
-                      ? "Xác Nhận Hủy Đơn Hàng"
-                      : actionModal.type === "complete"
-                      ? "Xác Nhận Đã Nhận Hàng"
-                      : "Yêu Cầu Trả Hàng / Hoàn Tiền"}
-                  </span>
-                </h3>
-                <button
-                  type="button"
-                  onClick={handleCloseActionModal}
-                  className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              <p className="text-xs text-slate-600 dark:text-slate-400">
-                {actionModal.type === "complete" ? (
-                  <>
-                    Bạn xác nhận đã nhận được kiện hàng cho đơn{" "}
-                    <strong>#{actionModal.order.orderCode}</strong> và kiểm tra
-                    hài lòng với sản phẩm? Sau khi xác nhận, đơn hàng sẽ chuyển sang
-                    trạng thái <strong>Hoàn Thành</strong>.
-                  </>
-                ) : (
-                  <>
-                    Bạn có chắc chắn muốn{" "}
-                    <strong>
-                      {actionModal.type === "cancel"
-                        ? "hủy đơn hàng này"
-                        : "gửi yêu cầu trả hàng/hoàn tiền"}
-                    </strong>{" "}
-                    cho đơn <strong>#{actionModal.order.orderCode}</strong> không?
-                  </>
-                )}
-              </p>
-
-              {actionModal.type !== "complete" && (
-                <div>
-                  <label className="block text-xs font-bold mb-1 text-slate-700 dark:text-slate-300">
-                    Lý do (Tùy chọn):
-                  </label>
-                  <textarea
-                    rows={3}
-                    value={actionModal.reason}
-                    onChange={(e) =>
-                      setActionModal((prev) => ({
-                        ...prev,
-                        reason: e.target.value,
-                      }))
-                    }
-                    placeholder="Nhập lý do thực hiện thao tác..."
-                    className="w-full p-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500 transition-all"
-                  />
-                </div>
-              )}
-
-              <div className="flex items-center justify-end gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={handleCloseActionModal}
-                  className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 font-bold text-xs transition-all cursor-pointer"
-                >
-                  Bỏ Qua
-                </button>
-                <button
-                  type="button"
-                  onClick={handleConfirmAction}
-                  className={`px-5 py-2 rounded-xl font-bold text-xs text-white shadow-md transition-all cursor-pointer ${
-                    actionModal.type === "cancel"
-                      ? "bg-rose-600 hover:bg-rose-700"
-                      : actionModal.type === "complete"
-                      ? "bg-emerald-600 hover:bg-emerald-700"
-                      : "bg-amber-600 hover:bg-amber-700"
-                  }`}
-                >
-                  {actionModal.type === "complete"
-                    ? "Xác Nhận Đã Nhận Hàng"
-                    : "Xác Nhận Thực Hiện"}
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
+        {/* Modal Xác Nhận Hủy / Hoàn Tất / Yêu Cầu Trả Hàng 7 Ngày */}
+        <CustomerOrderActionModalUI
+          actionType={actionModal.type}
+          order={actionModal.order}
+          reason={actionModal.reason}
+          reasonError={actionReasonError}
+          returnReasonPresets={returnReasonPresets}
+          returnEligibilityNote={
+            actionModal.order ? getReturnEligibilityInfo(actionModal.order).note : null
+          }
+          isSubmitting={Boolean(actionModal.order && updatingCode === actionModal.order.orderCode)}
+          onChangeReason={handleActionReasonChange}
+          onSelectPreset={handleSelectReturnReasonPreset}
+          onConfirm={handleConfirmAction}
+          onClose={handleCloseActionModal}
+        />
       </main>
     </div>
   );

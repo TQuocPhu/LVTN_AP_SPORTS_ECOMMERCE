@@ -60,6 +60,14 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
 
     private static final String DEFAULT_CLIENT_IP = "127.0.0.1";
     private static final long VNPAY_RETRY_WINDOW_HOURS = 24;
+    private static final long RETURN_WINDOW_DAYS = 7;
+    private static final int RETURN_REASON_MIN_LENGTH = 5;
+    private static final int RETURN_REASON_MAX_LENGTH = 500;
+    private static final DateTimeFormatter RETURN_DEADLINE_FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
+    private static final Set<OrderStatus> RETURNABLE_ORDER_STATUSES = EnumSet.of(
+            OrderStatus.delivered,
+            OrderStatus.completed
+    );
     private static final Set<OrderStatus> REORDERABLE_ORDER_STATUSES = EnumSet.of(
             OrderStatus.delivered,
             OrderStatus.completed,
@@ -1003,20 +1011,56 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
     @Transactional
     public OrderResponse returnMyOrder(String email, String orderCode, String reason) {
         User user = getUserByEmail(email);
-        Order order = orderRepository.findByOrderCodeAndUserId(orderCode, user.getId())
+        // Khóa bi quan đơn hàng của chính chủ sở hữu để chống bấm đúp tạo trùng lịch sử/thông báo trả hàng
+        Order order = orderRepository.findByOrderCodeAndUserIdForUpdate(orderCode, user.getId())
                 .orElseThrow(() -> new AppException("Không tìm thấy đơn hàng #" + orderCode, HttpStatus.NOT_FOUND));
 
-        // Khách hàng chỉ được phép gửi yêu cầu trả hàng khi đơn ĐÃ GIAO THÀNH CÔNG (delivered)
-        if (order.getStatus() != OrderStatus.delivered) {
-            throw new AppException("Chỉ đơn hàng đã giao thành công mới có thể gửi yêu cầu trả hàng!", HttpStatus.BAD_REQUEST);
+        if (order.getStatus() == OrderStatus.returned) {
+            throw new AppException("Đơn hàng #" + orderCode + " đã được gửi yêu cầu trả hàng trước đó.", HttpStatus.BAD_REQUEST);
+        }
+
+        // Chỉ cho phép trả hàng khi đơn ĐÃ GIAO THÀNH CÔNG (delivered) hoặc ĐÃ HOÀN TẤT (completed)
+        if (!RETURNABLE_ORDER_STATUSES.contains(order.getStatus())) {
+            throw new AppException(
+                    "Chỉ đơn hàng đã giao thành công mới có thể gửi yêu cầu trả hàng!",
+                    HttpStatus.BAD_REQUEST
+            );
+        }
+
+        // Kiểm tra bắt buộc nhập lý do trả hàng rõ ràng (5 - 500 ký tự)
+        String cleanReason = reason != null ? reason.trim().replaceAll("\\s+", " ") : "";
+        if (cleanReason.length() < RETURN_REASON_MIN_LENGTH) {
+            throw new AppException(
+                    "Vui lòng nhập rõ lý do trả hàng / hoàn tiền (tối thiểu " + RETURN_REASON_MIN_LENGTH + " ký tự).",
+                    HttpStatus.BAD_REQUEST
+            );
+        }
+        if (cleanReason.length() > RETURN_REASON_MAX_LENGTH) {
+            cleanReason = cleanReason.substring(0, RETURN_REASON_MAX_LENGTH);
+        }
+
+        // Kiểm tra thời hạn trả hàng 7 ngày tính từ thời điểm giao hàng thành công theo đồng hồ máy chủ
+        LocalDateTime deliveredAt = resolveOrderDeliveredAt(order);
+        if (deliveredAt != null) {
+            LocalDateTime returnDeadline = deliveredAt.plusDays(RETURN_WINDOW_DAYS);
+            if (LocalDateTime.now().isAfter(returnDeadline)) {
+                throw new AppException(
+                        "Đơn hàng #" + orderCode + " đã quá thời hạn trả hàng " + RETURN_WINDOW_DAYS
+                                + " ngày (hạn cuối: " + returnDeadline.format(RETURN_DEADLINE_FMT) + ").",
+                        HttpStatus.BAD_REQUEST
+                );
+            }
+            if (order.getDeliveredAt() == null) {
+                order.setDeliveredAt(deliveredAt);
+            }
         }
 
         order.setStatus(OrderStatus.returned);
         Order savedOrder = orderRepository.save(order);
         orderRealtimePublisher.publishOrderChanged(savedOrder);
 
-        // Ghi vết lịch sử
-        String noteMsg = "Khách hàng gửi yêu cầu Trả Hàng / Hoàn Tiền. " + (reason != null && !reason.isBlank() ? "Lý do: " + reason : "");
+        // Ghi vết lịch sử với lý do đã chuẩn hóa
+        String noteMsg = "Khách hàng gửi yêu cầu Trả Hàng / Hoàn Tiền. Lý do: " + cleanReason;
         OrderStatusHistory history = OrderStatusHistory.builder()
                 .order(savedOrder)
                 .status("returned")
@@ -1028,7 +1072,7 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
         List<OrderItem> items = orderItemRepository.findByOrderId(savedOrder.getId());
         Payment payment = paymentRepository.findByOrderId(savedOrder.getId()).orElse(null);
 
-        // Bắn Event
+        // Bắn Event thông báo cho quản trị viên & thủ kho
         eventPublisher.publishEvent(OrderCancelledByCustomerEvent.builder()
                 .orderId(savedOrder.getId())
                 .orderCode(savedOrder.getOrderCode())
@@ -1054,6 +1098,11 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
         // Khách hàng chỉ được phép xác nhận đã nhận hàng khi đơn hàng ĐÃ GIAO THÀNH CÔNG (delivered)
         if (lockedOrder.getStatus() != OrderStatus.delivered) {
             throw new AppException("Chỉ đơn hàng ở trạng thái [Đã Giao - delivered] mới có thể xác nhận đã nhận hàng!", HttpStatus.BAD_REQUEST);
+        }
+
+        // Bảo toàn mốc thời gian giao hàng trước khi đổi updatedAt sang thời điểm khách bấm hoàn tất
+        if (lockedOrder.getDeliveredAt() == null) {
+            lockedOrder.setDeliveredAt(resolveOrderDeliveredAt(lockedOrder));
         }
 
         lockedOrder.setStatus(OrderStatus.completed);
@@ -1423,6 +1472,33 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
                 .map(CustomerDeliveryReviewServiceImpl::toCustomerResponse)
                 .orElse(null);
 
+        LocalDateTime deliveredAt = resolveOrderDeliveredAt(order);
+        LocalDateTime returnDeadline = deliveredAt != null ? deliveredAt.plusDays(RETURN_WINDOW_DAYS) : null;
+        boolean isStatusReturnable = order.getStatus() != null && RETURNABLE_ORDER_STATUSES.contains(order.getStatus());
+        boolean returnEligible = false;
+        String returnEligibilityNote = null;
+
+        if (isStatusReturnable && deliveredAt != null && returnDeadline != null) {
+            LocalDateTime now = LocalDateTime.now();
+            if (!now.isAfter(returnDeadline)) {
+                returnEligible = true;
+                long remainingHours = java.time.temporal.ChronoUnit.HOURS.between(now, returnDeadline);
+                long remainingDays = remainingHours / 24;
+                if (remainingDays >= 1) {
+                    returnEligibilityNote = "Hỗ trợ trả hàng trong 7 ngày đến "
+                            + returnDeadline.format(RETURN_DEADLINE_FMT)
+                            + " (còn " + remainingDays + " ngày)";
+                } else {
+                    returnEligibilityNote = "Hỗ trợ trả hàng đến "
+                            + returnDeadline.format(RETURN_DEADLINE_FMT)
+                            + " (còn " + Math.max(1, remainingHours) + " giờ)";
+                }
+            } else {
+                returnEligibilityNote = "Đã quá thời hạn trả hàng 7 ngày (hạn cuối: "
+                        + returnDeadline.format(RETURN_DEADLINE_FMT) + ")";
+            }
+        }
+
         return OrderResponse.builder()
                 .id(order.getId())
                 .orderCode(order.getOrderCode())
@@ -1454,8 +1530,48 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
                 .packVerified(Boolean.TRUE.equals(order.getPackVerified()))
                 .deliveryReview(deliveryReviewResp)
                 .items(itemResps)
+                .deliveredAt(deliveredAt)
+                .returnDeadline(returnDeadline)
+                .returnEligible(returnEligible)
+                .returnEligibilityNote(returnEligibilityNote)
                 .createdAt(order.getCreatedAt())
                 .updatedAt(order.getUpdatedAt())
                 .build();
+    }
+
+    /**
+     * Xác định mốc thời gian giao hàng thành công cố định cho đơn hàng:
+     * 1. Ưu tiên cột deliveredAt lưu trực tiếp khi Shipper/Admin chuyển trạng thái sang delivered.
+     * 2. Nếu là đơn cũ chưa có deliveredAt, tra cứu bản ghi 'delivered' mới nhất trong OrderStatusHistory.
+     * 3. Fallback an toàn sang updatedAt/createdAt nếu dữ liệu lịch sử cũ chưa có log delivered.
+     */
+    private LocalDateTime resolveOrderDeliveredAt(Order order) {
+        if (order == null) {
+            return null;
+        }
+        if (order.getDeliveredAt() != null) {
+            return order.getDeliveredAt();
+        }
+        OrderStatus st = order.getStatus();
+        boolean hasReachedDelivery = st == OrderStatus.delivered
+                || st == OrderStatus.completed
+                || st == OrderStatus.returned;
+        if (!hasReachedDelivery) {
+            return null;
+        }
+        if (order.getId() != null) {
+            Optional<OrderStatusHistory> deliveredLog = orderStatusHistoryRepository
+                    .findFirstByOrderIdAndStatusOrderByCreatedAtDesc(order.getId(), OrderStatus.delivered.getValue());
+            if (deliveredLog.isPresent() && deliveredLog.get().getCreatedAt() != null) {
+                return deliveredLog.get().getCreatedAt();
+            }
+        }
+        if (order.getUpdatedAt() != null) {
+            return order.getUpdatedAt();
+        }
+        if (order.getCreatedAt() != null) {
+            return order.getCreatedAt();
+        }
+        return st == OrderStatus.delivered ? LocalDateTime.now() : null;
     }
 }

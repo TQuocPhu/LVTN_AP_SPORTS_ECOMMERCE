@@ -320,6 +320,10 @@ public class AdminOrderServiceImpl implements AdminOrderService {
             order.setAssignedShipper(staff);
         }
         order.setStatus(newStatus);
+        // Khi Shipper / Quản trị xác nhận giao hàng thành công, lưu cố định mốc thời gian deliveredAt (chỉ ghi 1 lần đầu)
+        if (newStatus == OrderStatus.delivered && order.getDeliveredAt() == null) {
+            order.setDeliveredAt(LocalDateTime.now());
+        }
         Order savedOrder = orderRepository.save(order);
         orderRealtimePublisher.publishOrderChanged(savedOrder);
 
@@ -1125,6 +1129,16 @@ public class AdminOrderServiceImpl implements AdminOrderService {
                     .build();
         }
 
+        LocalDateTime resolvedDeliveredAt = order.getDeliveredAt();
+        if (resolvedDeliveredAt == null && histories != null) {
+            resolvedDeliveredAt = histories.stream()
+                    .filter(h -> OrderStatus.delivered.getValue().equalsIgnoreCase(h.getStatus()))
+                    .map(OrderStatusHistory::getCreatedAt)
+                    .filter(Objects::nonNull)
+                    .findFirst()
+                    .orElse(null);
+        }
+
         return AdminOrderDetailResponse.builder()
                 .id(order.getId())
                 .orderCode(order.getOrderCode())
@@ -1169,6 +1183,7 @@ public class AdminOrderServiceImpl implements AdminOrderService {
                 .returnInspectedByName(order.getReturnInspectedBy() != null ? order.getReturnInspectedBy().getName() : null)
                 .items(itemResps)
                 .statusHistories(historyResps)
+                .deliveredAt(resolvedDeliveredAt)
                 .createdAt(order.getCreatedAt())
                 .updatedAt(order.getUpdatedAt())
                 .build();

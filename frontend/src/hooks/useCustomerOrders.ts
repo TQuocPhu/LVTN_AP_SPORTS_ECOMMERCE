@@ -30,6 +30,16 @@ export type CustomerOrderStatusTab =
   | 'cancelled'
   | 'returned';
 
+export const RETURN_REASON_PRESETS: string[] = [
+  'Sản phẩm không vừa size / kích cỡ',
+  'Sản phẩm bị lỗi kỹ thuật hoặc hư hỏng',
+  'Shop giao sai mẫu mã / sai màu sắc',
+  'Sản phẩm không giống mô tả',
+];
+
+const RETURN_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+const MIN_RETURN_REASON_LENGTH = 5;
+
 export function useCustomerOrders() {
   useRequireCustomerAuth();
   const router = useRouter();
@@ -86,6 +96,7 @@ export function useCustomerOrders() {
     order: OrderResponse | null;
     reason: string;
   }>({ type: null, order: null, reason: '' });
+  const [actionReasonError, setActionReasonError] = useState<string | null>(null);
 
   // Quản lý modal đánh giá chất lượng giao hàng & shipper sau khi hoàn tất đơn hàng
   const [deliveryReviewOrder, setDeliveryReviewOrder] = useState<OrderResponse | null>(null);
@@ -189,30 +200,51 @@ export function useCustomerOrders() {
 
   const handleOpenActionModal = useCallback(
     (type: 'cancel' | 'return' | 'complete', order: OrderResponse) => {
+      setActionReasonError(null);
       setActionModal({ type, order, reason: '' });
     },
     []
   );
 
   const handleCloseActionModal = useCallback(() => {
+    setActionReasonError(null);
     setActionModal({ type: null, order: null, reason: '' });
+  }, []);
+
+  const handleActionReasonChange = useCallback((reason: string) => {
+    setActionReasonError(null);
+    setActionModal((prev) => ({ ...prev, reason }));
+  }, []);
+
+  const handleSelectReturnReasonPreset = useCallback((preset: string) => {
+    setActionReasonError(null);
+    setActionModal((prev) => ({ ...prev, reason: preset }));
   }, []);
 
   const handleConfirmAction = useCallback(async () => {
     if (!actionModal.type || !actionModal.order) return;
     const { type, order, reason } = actionModal;
+    const trimmedReason = reason.trim();
+
+    if (type === 'return' && trimmedReason.length < MIN_RETURN_REASON_LENGTH) {
+      setActionReasonError(
+        `Vui lòng nhập lý do trả hàng / hoàn tiền (tối thiểu ${MIN_RETURN_REASON_LENGTH} ký tự).`
+      );
+      return;
+    }
+
     try {
       setUpdatingCode(order.orderCode);
       let res;
       if (type === 'cancel') {
-        res = await customerOrderController.cancelMyOrder(order.orderCode, reason);
+        res = await customerOrderController.cancelMyOrder(order.orderCode, trimmedReason);
         setToastMessage(`Đã hủy thành công đơn hàng #${order.orderCode}`);
         await refreshCart(); // Gọi refresh để update số lượng trên icon giỏ hàng
       } else if (type === 'complete') {
         res = await customerOrderController.completeMyOrder(order.orderCode);
         setToastMessage(`Đã xác nhận nhận hàng và hoàn tất đơn hàng #${order.orderCode}`);
       } else {
-        res = await customerOrderController.returnMyOrder(order.orderCode, reason);
+        res = await customerOrderController.returnMyOrder(order.orderCode, trimmedReason);
         setToastMessage(`Đã gửi yêu cầu Trả Hàng / Hoàn Tiền cho đơn #${order.orderCode}`);
       }
 
@@ -239,6 +271,63 @@ export function useCustomerOrders() {
       setUpdatingCode(null);
     }
   }, [actionModal, selectedOrder, handleCloseActionModal, fetchOrders, refreshCart]);
+
+  const canCancelOrder = useCallback((order: OrderResponse): boolean => {
+    const st = String(order?.status || '').toLowerCase();
+    return ['pending', 'confirmed', 'processing'].includes(st);
+  }, []);
+
+  /**
+   * Đánh giá điều kiện & thông báo thời hạn Trả Hàng 7 ngày dựa trên dữ liệu Backend (fallback theo deliveredAt).
+   */
+  const getReturnEligibilityInfo = useCallback(
+    (order: OrderResponse): { canReturn: boolean; isExpired: boolean; note: string | null } => {
+      const st = String(order?.status || '').toLowerCase();
+      if (st !== 'delivered' && st !== 'completed') {
+        return { canReturn: false, isExpired: false, note: null };
+      }
+
+      if (typeof order.returnEligible === 'boolean') {
+        return {
+          canReturn: order.returnEligible,
+          isExpired: !order.returnEligible,
+          note: order.returnEligibilityNote || null,
+        };
+      }
+
+      const deliveredIso = order.deliveredAt || order.updatedAt;
+      if (!deliveredIso) {
+        return {
+          canReturn: st === 'delivered',
+          isExpired: false,
+          note: order.returnEligibilityNote || null,
+        };
+      }
+
+      const deliveredTime = new Date(deliveredIso).getTime();
+      if (Number.isNaN(deliveredTime)) {
+        return { canReturn: st === 'delivered', isExpired: false, note: null };
+      }
+
+      const deadlineMs = deliveredTime + RETURN_WINDOW_MS;
+      const withinWindow = Date.now() <= deadlineMs;
+      return {
+        canReturn: withinWindow,
+        isExpired: !withinWindow,
+        note: withinWindow
+          ? 'Hỗ trợ trả hàng trong vòng 7 ngày kể từ khi giao hàng'
+          : 'Đã quá thời hạn trả hàng 7 ngày kể từ ngày giao hàng',
+      };
+    },
+    []
+  );
+
+  const canReturnOrder = useCallback(
+    (order: OrderResponse): boolean => {
+      return getReturnEligibilityInfo(order).canReturn;
+    },
+    [getReturnEligibilityInfo]
+  );
 
   /**
    * Kiểm tra đơn hàng có đủ điều kiện hiển thị nút "Thanh Toán Lại VNPay" hay không
@@ -482,13 +571,20 @@ export function useCustomerOrders() {
     toastMessage,
     setToastMessage,
     actionModal,
+    actionReasonError,
+    returnReasonPresets: RETURN_REASON_PRESETS,
     setActionModal,
     handleTabChange,
     handleOpenDetailModal,
     handleCloseDetailModal,
     handleOpenActionModal,
     handleCloseActionModal,
+    handleActionReasonChange,
+    handleSelectReturnReasonPreset,
     handleConfirmAction,
+    canCancelOrder,
+    canReturnOrder,
+    getReturnEligibilityInfo,
     deliveryReviewOrder,
     isDeliveryReviewModalOpen,
     handleOpenDeliveryReviewModal,

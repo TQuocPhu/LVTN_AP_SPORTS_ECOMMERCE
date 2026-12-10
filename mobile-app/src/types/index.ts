@@ -163,6 +163,10 @@ export interface Order {
   shippingProvider?: string;
   deliveryReview?: DeliveryReview | null;
   note?: string;
+  deliveredAt?: string;
+  returnDeadline?: string;
+  returnEligible?: boolean;
+  returnEligibilityNote?: string | null;
   createdAt: string;
   updatedAt?: string;
   packVerified?: boolean;

@@ -129,6 +129,10 @@ public class Order {
     @Column(name = "return_inspected_at")
     private LocalDateTime returnInspectedAt;
 
+    // Thời điểm Shipper / Hệ thống xác nhận giao hàng thành công lần đầu (làm mốc tính hạn trả hàng 7 ngày)
+    @Column(name = "delivered_at")
+    private LocalDateTime deliveredAt;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "return_inspected_by_user_id")
     private User returnInspectedBy;

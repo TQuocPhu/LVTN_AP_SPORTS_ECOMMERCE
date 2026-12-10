@@ -46,6 +46,9 @@ interface CustomerOrderDetailModalUIProps {
   canReorder?: boolean;
   reordering?: boolean;
   onReorder?: (orderCode: string) => void;
+  canCancel?: boolean;
+  canReturn?: boolean;
+  returnEligibilityNote?: string | null;
   onOpenInvoice?: (order: OrderResponse) => void;
   onClose: () => void;
   onOpenActionModal: (type: 'cancel' | 'return' | 'complete', order: OrderResponse) => void;
@@ -65,6 +68,9 @@ export function CustomerOrderDetailModalUI({
   canReorder = false,
   reordering = false,
   onReorder,
+  canCancel = false,
+  canReturn = false,
+  returnEligibilityNote,
   onOpenInvoice,
   onClose,
   onOpenActionModal,
@@ -134,8 +140,8 @@ export function CustomerOrderDetailModalUI({
     );
   };
 
-  const isCancelable = ['pending', 'confirmed', 'processing'].includes(currentStatus);
-  const isReturnable = currentStatus === 'delivered';
+  const isCancelable = canCancel;
+  const isReturnable = canReturn;
   const isTerminalAborted = ['cancelled', 'returned', 'payment_failed'].includes(currentStatus);
   const statusMeta = getCustomerOrderStatusMeta(order.status);
 
@@ -586,12 +592,26 @@ export function CustomerOrderDetailModalUI({
           {/* Action Buttons inside Modal */}
           {(isCancelable ||
             isReturnable ||
+            Boolean(returnEligibilityNote) ||
             currentStatus === 'delivered' ||
             (currentStatus === 'completed' && !order.deliveryReview && Boolean(onOpenDeliveryReviewModal)) ||
             canRetryVNPay ||
             (canReorder && Boolean(onReorder)) ||
             Boolean(onOpenInvoice)) && (
-            <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap justify-end gap-2">
+            <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+              {returnEligibilityNote && (
+                <div
+                  className={`flex items-center gap-2 px-3 py-2 rounded-xl text-[11px] font-semibold border ${
+                    isReturnable
+                      ? 'bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/50'
+                      : 'bg-slate-100 dark:bg-slate-800/70 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700'
+                  }`}
+                >
+                  <Clock className="w-3.5 h-3.5 shrink-0" />
+                  <span>{returnEligibilityNote}</span>
+                </div>
+              )}
+              <div className="flex flex-wrap justify-end gap-2">
               {onOpenInvoice && (
                 <button
                   type="button"
@@ -674,6 +694,7 @@ export function CustomerOrderDetailModalUI({
                   <span>Yêu Cầu Trả Hàng / Hoàn Tiền</span>
                 </button>
               )}
+              </div>
             </div>
           )}
         </div>

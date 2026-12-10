@@ -14,6 +14,11 @@ interface OrderCardProps {
   canReorder?: boolean;
   reordering?: boolean;
   onReorder?: () => void;
+  canReturn?: boolean;
+  returnEligibilityNote?: string | null;
+  isReturnExpired?: boolean;
+  returning?: boolean;
+  onReturn?: () => void;
 }
 
 export const OrderCard: React.FC<OrderCardProps> = ({
@@ -23,6 +28,11 @@ export const OrderCard: React.FC<OrderCardProps> = ({
   canReorder = false,
   reordering = false,
   onReorder,
+  canReturn = false,
+  returnEligibilityNote,
+  isReturnExpired = false,
+  returning = false,
+  onReturn,
 }) => {
   const { colors } = useTheme();
 
@@ -64,9 +74,31 @@ export const OrderCard: React.FC<OrderCardProps> = ({
             <Text style={styles.verifiedText}>Đã quét kiểm đếm Barcode niêm phong</Text>
           </View>
         )}
+        {returnEligibilityNote ? (
+          <View
+            style={[
+              styles.returnWindowTag,
+              { backgroundColor: isReturnExpired ? colors.surface2 : '#fef3c7' },
+            ]}
+          >
+            <Ionicons
+              name="time-outline"
+              size={13}
+              color={isReturnExpired ? colors.textMuted : '#b45309'}
+            />
+            <Text
+              style={[
+                styles.returnWindowText,
+                { color: isReturnExpired ? colors.textMuted : '#92400e' },
+              ]}
+            >
+              {returnEligibilityNote}
+            </Text>
+          </View>
+        ) : null}
       </View>
 
-      {/* Footer Total & Reorder Action */}
+      {/* Footer Total & Order Actions */}
       <View style={[styles.footer, { borderTopColor: colors.border }]}>
         <View>
           <Text style={[styles.totalLabel, { color: colors.textMuted }]}>Thành tiền:</Text>
@@ -75,23 +107,43 @@ export const OrderCard: React.FC<OrderCardProps> = ({
           </Text>
         </View>
 
-        {canReorder && onReorder && (
-          <TouchableOpacity
-            style={styles.reorderBtn}
-            activeOpacity={0.8}
-            disabled={reordering}
-            onPress={onReorder}
-          >
-            {reordering ? (
-              <ActivityIndicator size="small" color="#ffffff" />
-            ) : (
-              <>
-                <Ionicons name="cart-outline" size={14} color="#ffffff" />
-                <Text style={styles.reorderBtnText}>Mua lại</Text>
-              </>
-            )}
-          </TouchableOpacity>
-        )}
+        <View style={styles.actionGroup}>
+          {canReturn && onReturn && (
+            <TouchableOpacity
+              style={styles.returnBtn}
+              activeOpacity={0.8}
+              disabled={returning}
+              onPress={onReturn}
+            >
+              {returning ? (
+                <ActivityIndicator size="small" color="#ffffff" />
+              ) : (
+                <>
+                  <Ionicons name="return-down-back" size={14} color="#ffffff" />
+                  <Text style={styles.reorderBtnText}>Trả hàng</Text>
+                </>
+              )}
+            </TouchableOpacity>
+          )}
+
+          {canReorder && onReorder && (
+            <TouchableOpacity
+              style={styles.reorderBtn}
+              activeOpacity={0.8}
+              disabled={reordering}
+              onPress={onReorder}
+            >
+              {reordering ? (
+                <ActivityIndicator size="small" color="#ffffff" />
+              ) : (
+                <>
+                  <Ionicons name="cart-outline" size={14} color="#ffffff" />
+                  <Text style={styles.reorderBtnText}>Mua lại</Text>
+                </>
+              )}
+            </TouchableOpacity>
+          )}
+        </View>
       </View>
     </TouchableOpacity>
   );
@@ -170,7 +222,37 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.md,
     paddingVertical: 7,
     borderRadius: BorderRadius.md,
-    minWidth: 88,
+    minWidth: 84,
+  },
+  returnBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    backgroundColor: '#d97706',
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 7,
+    borderRadius: BorderRadius.md,
+    minWidth: 84,
+  },
+  actionGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  returnWindowTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: BorderRadius.sm,
+    marginTop: 2,
+  },
+  returnWindowText: {
+    flex: 1,
+    fontSize: 10,
+    fontWeight: '600',
   },
   reorderBtnText: {
     color: '#ffffff',

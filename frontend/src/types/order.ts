@@ -79,6 +79,10 @@ export interface OrderResponse {
   packedAt?: string;
   deliveryReview?: DeliveryReview | null;
   items: OrderItem[];
+  deliveredAt?: string;
+  returnDeadline?: string;
+  returnEligible?: boolean;
+  returnEligibilityNote?: string | null;
   createdAt: string;
   updatedAt: string;
 }

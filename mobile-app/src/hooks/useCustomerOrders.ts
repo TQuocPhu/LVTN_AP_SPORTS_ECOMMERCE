@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { customerOrderController } from '../controllers/customer-order-controller';
-import { Order, OrderStatus, ReorderResponse } from '../types';
+import { Order, OrderStatus } from '../types';
+import { appAlert } from '../context/AlertContext';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { subscribeOrderRealtime } from '../services/orderRealtimeSocket';
@@ -9,6 +10,11 @@ import {
   MOBILE_PAYMENT_METHOD_FILTERS,
   MOBILE_PAYMENT_STATUS_FILTERS,
 } from '../constants/order-status';
+import {
+  MIN_MOBILE_RETURN_REASON_LENGTH,
+  MOBILE_RETURN_REASON_PRESETS,
+  resolveMobileReturnEligibility,
+} from '../utils/orderReturn';
 
 export interface StatusTab {
   key: string;
@@ -21,6 +27,8 @@ export const STATUS_TABS: StatusTab[] = [
   { key: 'confirmed', label: 'Đã xác nhận' },
   { key: 'shipping', label: 'Đang giao' },
   { key: 'delivered', label: 'Đã nhận' },
+  { key: 'completed', label: 'Hoàn tất' },
+  { key: 'returned', label: 'Trả hàng' },
   { key: 'cancelled', label: 'Đã hủy' },
 ];
 
@@ -35,6 +43,20 @@ export const useCustomerOrders = () => {
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [reorderingCode, setReorderingCode] = useState<string | null>(null);
   const isReorderingRef = useRef<boolean>(false);
+  const [returningCode, setReturningCode] = useState<string | null>(null);
+  const [returnModalState, setReturnModalState] = useState<{
+    visible: boolean;
+    order: Order | null;
+    reason: string;
+    reasonError: string | null;
+    eligibilityNote: string | null;
+  }>({
+    visible: false,
+    order: null,
+    reason: '',
+    reasonError: null,
+    eligibilityNote: null,
+  });
   const [reorderModalState, setReorderModalState] = useState<{
     visible: boolean;
     orderCode: string;
@@ -146,6 +168,72 @@ export const useCustomerOrders = () => {
   }, []);
 
   /**
+   * Đánh giá điều kiện trả hàng trong hạn 7 ngày của từng đơn hàng
+   */
+  const getReturnEligibility = useCallback((order: Order) => {
+    return resolveMobileReturnEligibility(order);
+  }, []);
+
+  const handleOpenReturnModal = useCallback((order: Order) => {
+    const eligibility = resolveMobileReturnEligibility(order);
+    setReturnModalState({
+      visible: true,
+      order,
+      reason: '',
+      reasonError: null,
+      eligibilityNote: eligibility.note,
+    });
+  }, []);
+
+  const handleCloseReturnModal = useCallback(() => {
+    setReturnModalState((prev) => ({ ...prev, visible: false, reasonError: null }));
+  }, []);
+
+  const handleChangeReturnReason = useCallback((reason: string) => {
+    setReturnModalState((prev) => ({ ...prev, reason, reasonError: null }));
+  }, []);
+
+  const handleSelectReturnPreset = useCallback((preset: string) => {
+    setReturnModalState((prev) => ({ ...prev, reason: preset, reasonError: null }));
+  }, []);
+
+  const handleSubmitReturnOrder = useCallback(async () => {
+    const targetOrder = returnModalState.order;
+    if (!targetOrder?.orderCode) return;
+    const trimmed = returnModalState.reason.trim();
+    if (trimmed.length < MIN_MOBILE_RETURN_REASON_LENGTH) {
+      setReturnModalState((prev) => ({
+        ...prev,
+        reasonError: `Vui lòng nhập lý do trả hàng (tối thiểu ${MIN_MOBILE_RETURN_REASON_LENGTH} ký tự).`,
+      }));
+      return;
+    }
+
+    try {
+      setReturningCode(targetOrder.orderCode);
+      const res = await customerOrderController.returnOrder(targetOrder.orderCode, trimmed);
+      if (res?.data) {
+        setOrders((prev) =>
+          prev.map((o) => (o.orderCode === targetOrder.orderCode ? res.data : o))
+        );
+      }
+      setReturnModalState({
+        visible: false,
+        order: null,
+        reason: '',
+        reasonError: null,
+        eligibilityNote: null,
+      });
+      appAlert('Thành công', `Đã gửi yêu cầu trả hàng / hoàn tiền cho đơn #${targetOrder.orderCode}.`);
+      fetchOrders();
+    } catch (err: any) {
+      appAlert('Lỗi', err?.response?.data?.message || 'Không thể gửi yêu cầu trả hàng.');
+    } finally {
+      setReturningCode(null);
+    }
+  }, [returnModalState, fetchOrders]);
+
+  /**
    * Đóng Modal kết quả Mua lại đơn hàng
    */
   const handleCloseReorderModal = useCallback(() => {
@@ -246,5 +334,14 @@ export const useCustomerOrders = () => {
     canReorder,
     handleReorder,
     handleCloseReorderModal,
+    getReturnEligibility,
+    returningCode,
+    returnModalState,
+    returnReasonPresets: MOBILE_RETURN_REASON_PRESETS,
+    handleOpenReturnModal,
+    handleCloseReturnModal,
+    handleChangeReturnReason,
+    handleSelectReturnPreset,
+    handleSubmitReturnOrder,
   };
 };

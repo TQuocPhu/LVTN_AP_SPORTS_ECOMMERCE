@@ -21,6 +21,7 @@ import { OrderDetailItems } from '../../components/order/OrderDetailItems';
 import { DeliveryTrackingMap } from '../../components/order/DeliveryTrackingMap';
 import { DeliveryReviewModal } from '../../components/order/DeliveryReviewModal';
 import { ReorderResultModal } from '../../components/order/ReorderResultModal';
+import { ReturnOrderModal } from '../../components/order/ReturnOrderModal';
 import { useTheme } from '../../context/ThemeContext';
 
 export const OrderDetailScreen: React.FC = () => {
@@ -45,6 +46,18 @@ export const OrderDetailScreen: React.FC = () => {
     canComplete,
     canCancel,
     canReorder,
+    canReturn,
+    returnEligibility,
+    returnModalVisible,
+    returnReason,
+    returnReasonError,
+    returning,
+    returnReasonPresets,
+    handleOpenReturnModal,
+    handleCloseReturnModal,
+    handleChangeReturnReason,
+    handleSelectReturnPreset,
+    handleSubmitReturnOrder,
     orderStatusBadge,
     paymentStatusBadge,
     paymentMethodLabel,
@@ -246,6 +259,50 @@ export const OrderDetailScreen: React.FC = () => {
             </TouchableOpacity>
           )}
 
+          {returnEligibility.note ? (
+            <View
+              style={[
+                styles.returnNoticeBanner,
+                {
+                  backgroundColor: canReturn ? '#fef3c7' : colors.surface2,
+                  borderColor: canReturn ? '#fde68a' : colors.border,
+                },
+              ]}
+            >
+              <Ionicons
+                name="time-outline"
+                size={16}
+                color={canReturn ? '#b45309' : colors.textMuted}
+              />
+              <Text
+                style={[
+                  styles.returnNoticeText,
+                  { color: canReturn ? '#92400e' : colors.textMuted },
+                ]}
+              >
+                {returnEligibility.note}
+              </Text>
+            </View>
+          ) : null}
+
+          {canReturn && (
+            <TouchableOpacity
+              style={styles.btnReturn}
+              onPress={handleOpenReturnModal}
+              disabled={returning}
+              activeOpacity={0.85}
+            >
+              {returning ? (
+                <ActivityIndicator size="small" color={Colors.white} />
+              ) : (
+                <>
+                  <Ionicons name="return-down-back" size={18} color={Colors.white} />
+                  <Text style={styles.btnCompleteText}>Yêu Cầu Trả Hàng / Hoàn Tiền</Text>
+                </>
+              )}
+            </TouchableOpacity>
+          )}
+
           {canReorder && (
             <TouchableOpacity
               style={styles.btnReorder}
@@ -368,6 +425,20 @@ export const OrderDetailScreen: React.FC = () => {
           handleCloseReorderModal();
           navigation.navigate('MainTabs', { screen: 'CartTab' });
         }}
+      />
+
+      <ReturnOrderModal
+        visible={returnModalVisible}
+        orderCode={order?.orderCode || ''}
+        reason={returnReason}
+        reasonError={returnReasonError}
+        reasonPresets={returnReasonPresets}
+        eligibilityNote={returnEligibility.note}
+        submitting={returning}
+        onChangeReason={handleChangeReturnReason}
+        onSelectPreset={handleSelectReturnPreset}
+        onSubmit={handleSubmitReturnOrder}
+        onClose={handleCloseReturnModal}
       />
     </View>
   );
@@ -538,6 +609,31 @@ const styles = StyleSheet.create({
     borderRadius: BorderRadius.lg,
     gap: Spacing.xs,
     marginTop: Spacing.xs,
+  },
+  btnReturn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#d97706',
+    paddingVertical: Spacing.md,
+    borderRadius: BorderRadius.lg,
+    gap: Spacing.xs,
+    marginTop: Spacing.xs,
+  },
+  returnNoticeBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: Spacing.sm + 4,
+    paddingVertical: Spacing.sm,
+    borderRadius: BorderRadius.md,
+    borderWidth: 1,
+    marginTop: Spacing.xs,
+  },
+  returnNoticeText: {
+    flex: 1,
+    fontSize: 11,
+    fontWeight: '700',
   },
   btnCompleteText: {
     color: Colors.white,

@@ -51,6 +51,10 @@ public class OrderResponse {
     private Boolean packVerified;
     private DeliveryReviewResponse deliveryReview;
     private List<OrderItemResponse> items;
+    private LocalDateTime deliveredAt;
+    private LocalDateTime returnDeadline;
+    private Boolean returnEligible;
+    private String returnEligibilityNote;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }

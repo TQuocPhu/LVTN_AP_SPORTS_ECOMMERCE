@@ -93,6 +93,17 @@ export const customerOrderController = {
   },
 
   /**
+   * Gửi yêu cầu trả hàng / hoàn tiền (trong vòng 7 ngày kể từ khi giao hàng)
+   */
+  async returnOrder(orderCode: string, reason: string): Promise<ApiResponse<Order>> {
+    const res = await apiClient.put<ApiResponse<Order>>(
+      `/customer/orders/${encodeURIComponent(orderCode)}/return`,
+      { reason }
+    );
+    return res.data;
+  },
+
+  /**
    * Mua lại các sản phẩm từ đơn hàng cũ vào giỏ hàng hiện tại trên Mobile App
    */
   async reorderOrder(orderCode: string): Promise<ApiResponse<ReorderResponse>> {
