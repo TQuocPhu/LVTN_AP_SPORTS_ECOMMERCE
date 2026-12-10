@@ -66,7 +66,12 @@ class GeminiRestClientCascadeTest {
     }
 
     private String mockGeminiOkBody(String text) {
-        return "{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"" + text + "\"}]}}]}";
+        try {
+            String escapedJsonString = new ObjectMapper().writeValueAsString(text);
+            return "{\"candidates\":[{\"content\":{\"parts\":[{\"text\":" + escapedJsonString + "}]}}]}";
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     @Test
