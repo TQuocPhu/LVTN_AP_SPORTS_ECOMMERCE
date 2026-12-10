@@ -779,8 +779,10 @@ export function AdminOrderDetailModal({
         orderCode={invoiceModal.printableOrder?.orderCode}
         format={invoiceModal.format}
         previewHtml={invoiceModal.previewHtml}
+        previewHeightPx={invoiceModal.previewHeightPx}
         variant="admin"
         onChangeFormat={invoiceModal.setFormat}
+        onPreviewLoad={invoiceModal.handlePreviewIframeLoad}
         onPrint={invoiceModal.handlePrint}
         onClose={invoiceModal.closeInvoiceModal}
       />

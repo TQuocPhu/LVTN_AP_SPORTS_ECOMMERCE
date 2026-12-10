@@ -187,7 +187,7 @@ export function buildInvoiceHtml(
     * { box-sizing: border-box; }
     body {
       margin: 0 auto;
-      padding: 8px;
+      padding: 14px 12px;
       width: 300px;
       max-width: 100%;
       font-family: 'Segoe UI', Tahoma, Arial, sans-serif;
@@ -195,6 +195,9 @@ export function buildInvoiceHtml(
       line-height: 1.45;
       color: #111827;
       background: #ffffff;
+    }
+    @media print {
+      body { padding: 4px; }
     }
     .center { text-align: center; }
     .brand { font-size: 15px; font-weight: 900; letter-spacing: 0.5px; text-transform: uppercase; }
@@ -297,13 +300,16 @@ export function buildInvoiceHtml(
     * { box-sizing: border-box; }
     body {
       margin: 0 auto;
-      padding: 20px;
+      padding: 28px 32px 32px;
       max-width: 780px;
       font-family: 'Segoe UI', Tahoma, Arial, sans-serif;
       font-size: 12px;
       line-height: 1.5;
       color: #0f172a;
       background: #ffffff;
+    }
+    @media print {
+      body { padding: 0; max-width: none; }
     }
     .header {
       display: flex;
