@@ -6,12 +6,15 @@ import com.web.ap_sports.entity.Product;
 import com.web.ap_sports.entity.ProductVariant;
 import com.web.ap_sports.entity.Review;
 import com.web.ap_sports.enums.ProductVariantStatus;
+import com.web.ap_sports.search.VietnameseTokenizer;
 import jakarta.persistence.criteria.*;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.util.StringUtils;
 
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 public class ProductSpecifications {
 
@@ -23,18 +26,34 @@ public class ProductSpecifications {
                 query.distinct(true);
             }
 
-            // Keyword search (Product Name, Slug, or Variant SKU)
+            // Keyword search (Product Name NFC/NFD, Slug không dấu, hoặc Variant SKU)
             if (StringUtils.hasText(filter.getKeyword())) {
-                String searchPattern = "%" + filter.getKeyword().trim().toLowerCase() + "%";
+                String trimmedKeyword = filter.getKeyword().trim();
+                String nfcLower = Normalizer.normalize(trimmedKeyword, Normalizer.Form.NFC).toLowerCase(Locale.ROOT);
+                String nfdLower = Normalizer.normalize(trimmedKeyword, Normalizer.Form.NFD).toLowerCase(Locale.ROOT);
+                String slugToken = VietnameseTokenizer.normalizeText(trimmedKeyword).replace(" ", "-");
 
-                Predicate nameLike = cb.like(cb.lower(root.get("name")), searchPattern);
-                Predicate slugLike = cb.like(cb.lower(root.get("slug")), searchPattern);
+                String nfcPattern = "%" + nfcLower + "%";
+                String nfdPattern = "%" + nfdLower + "%";
+                String slugPattern = StringUtils.hasText(slugToken) ? "%" + slugToken + "%" : nfcPattern;
+
+                Predicate nameLike = cb.like(cb.lower(root.get("name")), nfcPattern);
+                if (!nfdPattern.equals(nfcPattern)) {
+                    Predicate nameNfdLike = cb.like(cb.lower(root.get("name")), nfdPattern);
+                    nameLike = cb.or(nameLike, nameNfdLike);
+                }
+
+                Predicate slugLike = cb.like(cb.lower(root.get("slug")), nfcPattern);
+                if (!slugPattern.equals(nfcPattern)) {
+                    Predicate slugNormalizedLike = cb.like(cb.lower(root.get("slug")), slugPattern);
+                    slugLike = cb.or(slugLike, slugNormalizedLike);
+                }
 
                 // Join variant for SKU search
                 Subquery<Long> skuSubquery = query.subquery(Long.class);
                 Root<ProductVariant> variantRoot = skuSubquery.from(ProductVariant.class);
                 skuSubquery.select(variantRoot.get("product").get("id"))
-                        .where(cb.like(cb.lower(variantRoot.get("sku")), searchPattern));
+                        .where(cb.like(cb.lower(variantRoot.get("sku")), nfcPattern));
 
                 Predicate skuIn = cb.in(root.get("id")).value(skuSubquery);
 
