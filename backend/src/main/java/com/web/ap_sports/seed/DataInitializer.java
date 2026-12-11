@@ -113,9 +113,9 @@ public class DataInitializer implements CommandLineRunner {
         assignPermissionToRole(staffRole, pReportMgmt);
         assignPermissionToRole(staffRole, pSupportLiveChat);
 
-        // 5. Phân quyền cho Vai Trò WAREHOUSE_MANAGER (Quản lý kho hàng & nhập xuất)
+        // 5. Phân quyền cho Vai Trò WAREHOUSE_MANAGER (Chỉ quản lý kho hàng, nhập xuất, tồn kho; thu hồi quyền thêm/sửa/xóa sản phẩm)
         assignPermissionToRole(warehouseRole, pInventoryMgmt);
-        assignPermissionToRole(warehouseRole, pProductMgmt);
+        revokePermissionFromRole(warehouseRole, pProductMgmt);
 
         // 6. Phân quyền cho Vai Trò CUSTOMER (Quyền mua hàng Storefront)
         assignPermissionToRole(customerRole, pCustomerStorefront);
@@ -192,6 +192,14 @@ public class DataInitializer implements CommandLineRunner {
                     .permission(permission)
                     .build();
             rolePermissionRepository.save(rolePermission);
+        }
+    }
+
+    private void revokePermissionFromRole(Role role, Permission permission) {
+        RolePermissionId id = new RolePermissionId(role.getId(), permission.getId());
+        if (rolePermissionRepository.existsById(id)) {
+            rolePermissionRepository.deleteById(id);
+            log.info("Đã thu hồi quyền [{}] khỏi vai trò [{}].", permission.getName(), role.getName());
         }
     }
 }

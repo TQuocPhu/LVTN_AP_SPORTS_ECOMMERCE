@@ -150,9 +150,10 @@ export async function proxy(request: NextRequest) {
       }
 
       if (normalizedRole === 'WAREHOUSE_MANAGER') {
-        // Quản lý kho chỉ phụ trách Kho vận, Báo cáo và Sản phẩm; không truy cập: Đơn hàng, Voucher, Người dùng, Danh mục, CSKH
+        // Quản lý kho chỉ phụ trách Kho vận & Báo cáo kho; không truy cập: Đơn hàng, Sản phẩm, Voucher, Người dùng, Danh mục, CSKH
         if (
           pathname.startsWith('/admin/orders') ||
+          pathname.startsWith('/admin/products') ||
           pathname.startsWith('/admin/vouchers') ||
           pathname.startsWith('/admin/users') ||
           pathname.startsWith('/admin/categories') ||

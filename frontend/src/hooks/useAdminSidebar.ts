@@ -242,7 +242,7 @@ export function useAdminSidebar() {
             href: '/admin/products',
             icon: Package,
             permission: 'MANAGE_PRODUCTS',
-            allowedRoles: ['ADMIN', 'STAFF', 'WAREHOUSE_MANAGER'],
+            allowedRoles: ['ADMIN', 'STAFF'],
           },
           {
             title: 'Thống Kê Sản Phẩm',

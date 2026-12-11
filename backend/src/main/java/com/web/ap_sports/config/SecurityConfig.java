@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.expression.method.DefaultMethodSecurityExpressionHandler;
 import org.springframework.security.access.expression.method.MethodSecurityExpressionHandler;
@@ -154,8 +155,12 @@ public class SecurityConfig {
                 
                 // Quản lý kho (Toàn bộ Kho vận & Yêu cầu nhập kho): Chỉ ADMIN và WAREHOUSE_MANAGER - CẤM STAFF
                 .requestMatchers("/api/v1/warehouse/**").hasAnyRole("ADMIN", "WAREHOUSE_MANAGER")
-                
-                // Các chức năng Admin còn lại (Sản phẩm, Đơn hàng, CSKH, Báo cáo)
+
+                // Quản lý Sản phẩm: Quản lý kho chỉ có quyền xem (GET) phục vụ lập phiếu kho; Thêm/Sửa/Xóa chỉ dành cho ADMIN và STAFF
+                .requestMatchers(HttpMethod.GET, "/api/v1/admin/products/**").hasAnyRole("ADMIN", "STAFF", "WAREHOUSE_MANAGER")
+                .requestMatchers("/api/v1/admin/products/**").hasAnyRole("ADMIN", "STAFF")
+
+                // Các chức năng Admin còn lại (Đơn hàng, CSKH, Báo cáo)
                 .requestMatchers("/api/v1/admin/**").hasAnyRole("ADMIN", "STAFF", "WAREHOUSE_MANAGER")
                 .requestMatchers("/api/v1/staff/**").hasAnyRole("ADMIN", "STAFF")
                 .requestMatchers("/api/v1/demo/logistics/**").hasAnyRole("GHN_STATION", "GHN_SHIPPER")

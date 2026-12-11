@@ -19,14 +19,17 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/v1/admin/products")
 @RequiredArgsConstructor
-@PreAuthorize("hasAuthority('MANAGE_PRODUCTS') or hasAnyRole('ADMIN', 'STAFF', 'WAREHOUSE_MANAGER')")
 public class AdminProductController {
 
     private final AdminProductService adminProductService;
 
     private static final int MAX_EXPORT_ROWS = 5000;
 
+    /**
+     * Xem danh sách sản phẩm: cho phép cả Quản lý kho (chỉ đọc) phục vụ lập phiếu nhập/xuất/kiểm kê kho.
+     */
     @GetMapping
+    @PreAuthorize("hasAuthority('MANAGE_PRODUCTS') or hasAuthority('MANAGE_INVENTORY') or hasAnyRole('ADMIN', 'STAFF', 'WAREHOUSE_MANAGER')")
     public ResponseEntity<ApiResponse<Page<ProductResponse>>> getProducts(
             @ModelAttribute ProductFilterRequest filterRequest) {
         Page<ProductResponse> page = adminProductService.getProducts(filterRequest);
@@ -37,6 +40,7 @@ public class AdminProductController {
      * API xuất toàn bộ sản phẩm khớp bộ lọc hiện tại (không phân trang, tối đa 5.000 dòng) phục vụ xuất Excel.
      */
     @GetMapping("/export")
+    @PreAuthorize("hasAuthority('MANAGE_PRODUCTS') or hasAuthority('MANAGE_INVENTORY') or hasAnyRole('ADMIN', 'STAFF', 'WAREHOUSE_MANAGER')")
     public ResponseEntity<ApiResponse<java.util.List<ProductResponse>>> exportProducts(
             @ModelAttribute ProductFilterRequest filterRequest) {
         filterRequest.setPage(0);
@@ -46,12 +50,14 @@ public class AdminProductController {
     }
 
     @GetMapping("/{id}")
+    @PreAuthorize("hasAuthority('MANAGE_PRODUCTS') or hasAuthority('MANAGE_INVENTORY') or hasAnyRole('ADMIN', 'STAFF', 'WAREHOUSE_MANAGER')")
     public ResponseEntity<ApiResponse<ProductDetailResponse>> getProductById(@PathVariable("id") Long id) {
         ProductDetailResponse product = adminProductService.getProductById(id);
         return ResponseEntity.ok(ApiResponse.success("Lấy chi tiết sản phẩm thành công.", product));
     }
 
     @PostMapping
+    @PreAuthorize("hasAuthority('MANAGE_PRODUCTS') or hasAnyRole('ADMIN', 'STAFF')")
     public ResponseEntity<ApiResponse<ProductDetailResponse>> createProduct(
             Authentication authentication,
             @Valid @RequestBody CreateProductRequest request) {
@@ -61,6 +67,7 @@ public class AdminProductController {
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("hasAuthority('MANAGE_PRODUCTS') or hasAnyRole('ADMIN', 'STAFF')")
     public ResponseEntity<ApiResponse<ProductDetailResponse>> updateProduct(
             @PathVariable("id") Long id,
             @Valid @RequestBody UpdateProductRequest request) {
@@ -69,12 +76,14 @@ public class AdminProductController {
     }
 
     @PatchMapping("/{id}/toggle-status")
+    @PreAuthorize("hasAuthority('MANAGE_PRODUCTS') or hasAnyRole('ADMIN', 'STAFF')")
     public ResponseEntity<ApiResponse<ProductResponse>> toggleProductStatus(@PathVariable("id") Long id) {
         ProductResponse updated = adminProductService.toggleProductStatus(id);
         return ResponseEntity.ok(ApiResponse.success("Cập nhật trạng thái sản phẩm thành công.", updated));
     }
 
     @PatchMapping("/{productId}/variants/{variantId}/toggle-status")
+    @PreAuthorize("hasAuthority('MANAGE_PRODUCTS') or hasAnyRole('ADMIN', 'STAFF')")
     public ResponseEntity<ApiResponse<VariantResponse>> toggleVariantStatus(
             @PathVariable("productId") Long productId,
             @PathVariable("variantId") Long variantId) {
@@ -83,6 +92,7 @@ public class AdminProductController {
     }
 
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasAuthority('MANAGE_PRODUCTS') or hasAnyRole('ADMIN', 'STAFF')")
     public ResponseEntity<ApiResponse<Void>> deleteProduct(@PathVariable("id") Long id) {
         adminProductService.deleteProduct(id);
         return ResponseEntity.ok(ApiResponse.success("Xóa sản phẩm thành công."));
