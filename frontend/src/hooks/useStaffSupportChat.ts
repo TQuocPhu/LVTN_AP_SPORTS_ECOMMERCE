@@ -67,6 +67,7 @@ export function useStaffSupportChat() {
   // AI Smart Reply states (Agent 5)
   const [aiSuggestions, setAiSuggestions] = useState<string[]>([]);
   const [isLoadingAiSuggestions, setIsLoadingAiSuggestions] = useState(false);
+  const [isAiSuggestionsOpen, setIsAiSuggestionsOpen] = useState(true);
 
   // Loading & Error states
   const [isLoadingQueue, setIsLoadingQueue] = useState(false);
@@ -78,6 +79,7 @@ export function useStaffSupportChat() {
   const [isResolving, setIsResolving] = useState(false);
   const [isReporting, setIsReporting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [chatErrorMessage, setChatErrorMessage] = useState<string | null>(null);
 
   // Modal Báo Cáo Vi Phạm (Report Modal State & Logic)
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
@@ -112,6 +114,7 @@ export function useStaffSupportChat() {
   const clientRef = useRef<Client | null>(null);
   const activeConversationRef = useRef<SupportConversation | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const deepLinkedConvHandledRef = useRef<boolean>(false);
 
   useEffect(() => {
     activeConversationRef.current = activeConversation;
@@ -195,10 +198,42 @@ export function useStaffSupportChat() {
   }, []);
 
   // Chọn ca để trò chuyện
-  const selectConversation = (conv: SupportConversation) => {
+  const selectConversation = useCallback((conv: SupportConversation) => {
     setActiveConversation(conv);
+    setChatErrorMessage(null);
     loadMessages(conv.id);
-  };
+  }, [loadMessages]);
+
+  // Tự động mở đúng ca hỗ trợ khi Admin/Staff bấm từ thông báo (?conversationId=...)
+  useEffect(() => {
+    if (deepLinkedConvHandledRef.current || typeof window === 'undefined') return;
+    const rawId = new URLSearchParams(window.location.search).get('conversationId');
+    const targetId = rawId ? Number(rawId) : NaN;
+    if (!targetId || Number.isNaN(targetId)) return;
+
+    const inActive = myConversations.find((c) => c.id === targetId);
+    if (inActive) {
+      deepLinkedConvHandledRef.current = true;
+      setQueueTab('active');
+      selectConversation(inActive);
+      return;
+    }
+
+    const inQueue = waitingQueue.find((c) => c.id === targetId);
+    if (inQueue) {
+      deepLinkedConvHandledRef.current = true;
+      setQueueTab('queue');
+      selectConversation(inQueue);
+      return;
+    }
+
+    const inHistory = historyConversations.find((c) => c.id === targetId);
+    if (inHistory) {
+      deepLinkedConvHandledRef.current = true;
+      setQueueTab('history');
+      selectConversation(inHistory);
+    }
+  }, [myConversations, waitingQueue, historyConversations, selectConversation]);
 
   // Tiếp nhận ca (Atomic)
   const acceptConversation = async (conversationId: number) => {
@@ -331,6 +366,19 @@ export function useStaffSupportChat() {
     };
   }, [userId, loadConversations, loadHistoryConversations]);
 
+  // Lắng nghe sự kiện đồng bộ danh sách ca hỗ trợ / báo cáo vi phạm toàn cục
+  useEffect(() => {
+    if (typeof window === 'undefined' || !userId) return;
+    const handleSync = () => {
+      loadConversations();
+      loadHistoryConversations();
+    };
+    window.addEventListener('support_reports_updated', handleSync);
+    return () => {
+      window.removeEventListener('support_reports_updated', handleSync);
+    };
+  }, [userId, loadConversations, loadHistoryConversations]);
+
   // Chọn ảnh để chuẩn bị gửi trong chat
   const handleSelectImage = (e: React.ChangeEvent<HTMLInputElement>) => {
     setErrorMessage(null);
@@ -369,6 +417,7 @@ export function useStaffSupportChat() {
 
     setIsSending(true);
     setErrorMessage(null);
+    setChatErrorMessage(null);
     let attachmentUrl: string | undefined = undefined;
 
     try {
@@ -394,7 +443,8 @@ export function useStaffSupportChat() {
         clearSelectedImage();
       }
     } catch (err: any) {
-      setErrorMessage(err.message || 'Không thể gửi tin nhắn.');
+      // Hiển thị banner lỗi ngay trên ô chat (song song với toast lỗi tự động từ apiClient)
+      setChatErrorMessage(err?.message || 'Không thể gửi tin nhắn.');
     } finally {
       setIsSending(false);
       setIsUploadingImage(false);
@@ -530,6 +580,22 @@ export function useStaffSupportChat() {
           setReportingMessageId(null);
         }
 
+        // Chuẩn hóa danh sách ảnh bằng chứng trả về từ Backend thành mảng string[]
+        const parsedEvidenceUrls: string[] = Array.isArray(res.data.evidenceUrls)
+          ? res.data.evidenceUrls
+          : Array.isArray(res.data.evidenceImageUrls)
+          ? res.data.evidenceImageUrls
+          : typeof res.data.evidenceImageUrls === 'string' && res.data.evidenceImageUrls.trim()
+          ? (() => {
+              try {
+                const parsed = JSON.parse(res.data.evidenceImageUrls);
+                return Array.isArray(parsed) ? parsed : [];
+              } catch {
+                return [];
+              }
+            })()
+          : [];
+
         // Cập nhật trạng thái hasPendingReport ngay trên ca đang chat
         setActiveConversation((prev) =>
           prev
@@ -538,12 +604,16 @@ export function useStaffSupportChat() {
                 hasPendingReport: true,
                 pendingReportId: res.data?.id,
                 pendingReportReason: res.data?.reason,
-                pendingReportEvidenceUrls: res.data?.evidenceImageUrls,
+                pendingReportEvidenceUrls: parsedEvidenceUrls,
                 pendingReportedByStaffName: res.data?.reportedByStaffName,
                 pendingReportCreatedAt: res.data?.createdAt,
               }
             : prev
         );
+
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('support_reports_updated'));
+        }
 
         // Đồng bộ vào myConversations
         setMyConversations((prev) =>
@@ -761,6 +831,7 @@ export function useStaffSupportChat() {
 
       if (res?.data?.suggestions) {
         setAiSuggestions(res.data.suggestions);
+        setIsAiSuggestionsOpen(true);
       }
     } catch (err: any) {
       console.warn('Lỗi tải gợi ý câu trả lời AI:', err?.message);
@@ -769,8 +840,16 @@ export function useStaffSupportChat() {
     }
   }, [messages, activeConversation]);
 
+  const toggleAiSuggestions = useCallback(() => {
+    setIsAiSuggestionsOpen((prev) => !prev);
+  }, []);
+
   const handleApplyAiSuggestion = useCallback((suggestion: string) => {
     setChatInputText(suggestion);
+  }, []);
+
+  const clearChatError = useCallback(() => {
+    setChatErrorMessage(null);
   }, []);
 
   return {
@@ -789,7 +868,9 @@ export function useStaffSupportChat() {
     isAccepting,
     isResolving,
     errorMessage,
+    chatErrorMessage,
     clearError: () => setErrorMessage(null),
+    clearChatError,
     selectConversation,
     acceptConversation,
     resolveConversation,
@@ -798,6 +879,8 @@ export function useStaffSupportChat() {
     // AI Smart Reply (Agent 5)
     aiSuggestions,
     isLoadingAiSuggestions,
+    isAiSuggestionsOpen,
+    toggleAiSuggestions,
     handleFetchAiSuggestions,
     handleApplyAiSuggestion,
     // Chat input & image upload

@@ -156,7 +156,8 @@ export async function proxy(request: NextRequest) {
           pathname.startsWith('/admin/vouchers') ||
           pathname.startsWith('/admin/users') ||
           pathname.startsWith('/admin/categories') ||
-          pathname.startsWith('/admin/support-chat')
+          pathname.startsWith('/admin/support-chat') ||
+          pathname.startsWith('/admin/support-reports')
         ) {
           return NextResponse.redirect(new URL('/admin/inventory', request.url), 307);
         }

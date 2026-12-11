@@ -120,6 +120,8 @@ export default function NotificationBell({ noBorder = false }: NotificationBellP
                             return `Cảnh báo tồn kho thấp`;
                           case "OUT_OF_STOCK":
                             return `Cảnh báo hết hàng`;
+                          case "SYSTEM_ALERT":
+                            return `Cảnh báo vi phạm & sự cố`;
                           case "WELCOME":
                             return payloadObj.title || `Chào mừng bạn đến với AP Sports!`;
                           default:
@@ -169,6 +171,8 @@ export default function NotificationBell({ noBorder = false }: NotificationBellP
                             return `Sản phẩm ${payloadObj.productName || ''} chỉ còn ${payloadObj.remaining || 0} sản phẩm`;
                           case "OUT_OF_STOCK":
                             return `Sản phẩm ${payloadObj.productName || ''} đã hết hàng trong kho`;
+                          case "SYSTEM_ALERT":
+                            return `Có báo cáo vi phạm tiêu chuẩn cộng đồng mới cần kiểm tra.`;
                           case "WELCOME":
                             return payloadObj.content || `Hệ thống thông báo thời gian thực đã sẵn sàng.`;
                           default:

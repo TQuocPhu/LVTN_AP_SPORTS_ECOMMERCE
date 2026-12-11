@@ -1,5 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, BorderRadius, Typography } from '../../config/theme';
 
 interface ChatBubbleProps {
@@ -7,6 +8,7 @@ interface ChatBubbleProps {
   senderName?: string;
   text: string;
   timestamp?: string;
+  isViolation?: boolean;
 }
 
 export const ChatBubble: React.FC<ChatBubbleProps> = ({
@@ -14,14 +16,34 @@ export const ChatBubble: React.FC<ChatBubbleProps> = ({
   senderName,
   text,
   timestamp,
+  isViolation = false,
 }) => {
   return (
     <View style={[styles.wrapper, isUser ? styles.wrapperUser : styles.wrapperOther]}>
       {!isUser && senderName && <Text style={styles.senderLabel}>{senderName}</Text>}
       <View style={[styles.bubble, isUser ? styles.bubbleUser : styles.bubbleOther]}>
-        <Text style={[styles.bubbleText, isUser ? styles.bubbleTextUser : styles.bubbleTextOther]}>
-          {text}
-        </Text>
+        {isViolation ? (
+          <View style={styles.violationRow}>
+            <Ionicons
+              name="shield-outline"
+              size={14}
+              color={isUser ? '#fde68a' : Colors.slate500}
+            />
+            <Text
+              style={[
+                styles.bubbleText,
+                styles.violationText,
+                isUser ? styles.bubbleTextUser : styles.bubbleTextOther,
+              ]}
+            >
+              {text}
+            </Text>
+          </View>
+        ) : (
+          <Text style={[styles.bubbleText, isUser ? styles.bubbleTextUser : styles.bubbleTextOther]}>
+            {text}
+          </Text>
+        )}
       </View>
       {timestamp && (
         <Text style={[styles.timeLabel, isUser ? styles.timeUser : styles.timeOther]}>
@@ -75,6 +97,15 @@ const styles = StyleSheet.create({
   },
   bubbleTextOther: {
     color: Colors.slate900,
+  },
+  violationRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  violationText: {
+    fontStyle: 'italic',
+    flexShrink: 1,
   },
   timeLabel: {
     fontSize: 9,

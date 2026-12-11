@@ -62,19 +62,47 @@ export interface SupportMessage {
 export interface SupportReport {
   id: number;
   conversationId: number;
+  conversationStatus?: SupportConversationStatus;
   reportedCustomerId: number;
   reportedCustomerName: string;
   reportedCustomerEmail: string;
+  customerStatus?: string;
   reportedCustomerAvatar?: string;
   reportedByStaffId: number;
   reportedByStaffName: string;
   reason: string;
-  evidenceImageUrls: string[];
+  evidenceImageUrls?: string | string[];
+  evidenceUrls?: string[];
   status: SupportReportStatus;
   createdAt: string;
+  processedAt?: string;
+  processedByAdminId?: number;
+  processedByAdminName?: string;
   resolvedAt?: string;
   resolvedByAdminName?: string;
   adminNote?: string;
+}
+
+export interface SupportReportSummary {
+  total: number;
+  pending: number;
+  processed: number;
+  rejected: number;
+}
+
+export interface SupportReportListQuery {
+  status?: string;
+  keyword?: string;
+  page?: number;
+  size?: number;
+}
+
+export interface SupportReportPageData {
+  content: SupportReport[];
+  totalElements: number;
+  totalPages: number;
+  number: number;
+  size: number;
 }
 
 export interface CreateConversationRequest {

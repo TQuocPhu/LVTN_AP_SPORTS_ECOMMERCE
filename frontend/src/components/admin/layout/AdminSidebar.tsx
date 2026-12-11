@@ -17,6 +17,7 @@ export default function AdminSidebar() {
     isItemActive,
     lowStockCount,
     waitingSupportCount,
+    pendingSupportReportCount,
     pendingImportCount,
   } = useAdminSidebar();
 
@@ -29,7 +30,7 @@ export default function AdminSidebar() {
       case 'ADMIN':
         return 'Quản Trị Viên';
       case 'STAFF':
-        return 'Nhân Viên Bán Hàng';
+        return 'Nhân Viên';
       case 'WAREHOUSE_MANAGER':
         return 'Quản Lý Kho';
       default:
@@ -79,6 +80,9 @@ export default function AdminSidebar() {
           const hasWaitingSupportInGroup = group.items.some(
             (i) => i.badge === 'supportQueue' && waitingSupportCount > 0
           );
+          const hasPendingSupportReportInGroup = group.items.some(
+            (i) => i.badge === 'supportReports' && pendingSupportReportCount > 0
+          );
           const hasPendingImportInGroup = group.items.some(
             (i) => i.badge === 'importRequests' && pendingImportCount > 0
           );
@@ -119,6 +123,14 @@ export default function AdminSidebar() {
                       title={`Hàng đợi tư vấn: Có ${waitingSupportCount} khách hàng đang chờ`}
                     >
                       {waitingSupportCount}
+                    </span>
+                  )}
+                  {hasPendingSupportReportInGroup && (
+                    <span
+                      className="inline-flex items-center justify-center px-1.5 py-0.2 text-[10px] font-bold text-white bg-red-600 border border-red-400 rounded-full animate-pulse shadow-sm"
+                      title={`Báo cáo vi phạm: Có ${pendingSupportReportCount} báo cáo đang chờ duyệt`}
+                    >
+                      {pendingSupportReportCount}
                     </span>
                   )}
                   {hasPendingImportInGroup && (
@@ -177,6 +189,14 @@ export default function AdminSidebar() {
                             title={`Hỗ trợ trực tuyến: Có ${waitingSupportCount} khách hàng đang chờ`}
                           >
                             {waitingSupportCount}
+                          </span>
+                        )}
+                        {item.badge === 'supportReports' && pendingSupportReportCount > 0 && (
+                          <span
+                            className="ml-2 inline-flex items-center justify-center px-1.5 py-0.2 text-[10px] font-bold text-white bg-red-600 border border-red-400 rounded-full shadow-sm animate-pulse"
+                            title={`Báo cáo vi phạm: Có ${pendingSupportReportCount} báo cáo đang chờ duyệt`}
+                          >
+                            {pendingSupportReportCount}
                           </span>
                         )}
                         {item.badge === 'importRequests' && pendingImportCount > 0 && (

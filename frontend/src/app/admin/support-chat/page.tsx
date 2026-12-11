@@ -27,6 +27,8 @@ export default function AdminSupportChatPage() {
     isAccepting,
     isResolving,
     errorMessage,
+    chatErrorMessage,
+    clearChatError,
     selectConversation,
     acceptConversation,
     resolveConversation,
@@ -65,6 +67,8 @@ export default function AdminSupportChatPage() {
     // AI Smart Reply (Agent 5)
     aiSuggestions,
     isLoadingAiSuggestions,
+    isAiSuggestionsOpen,
+    toggleAiSuggestions,
     handleFetchAiSuggestions,
     handleApplyAiSuggestion,
     // Phê duyệt Báo cáo vi phạm dành cho Admin & Chặn báo cáo trùng
@@ -147,8 +151,12 @@ export default function AdminSupportChatPage() {
         messagesEndRef={messagesEndRef}
         aiSuggestions={aiSuggestions}
         isLoadingAiSuggestions={isLoadingAiSuggestions}
+        isAiSuggestionsOpen={isAiSuggestionsOpen}
+        onToggleAiSuggestions={toggleAiSuggestions}
         onFetchAiSuggestions={handleFetchAiSuggestions}
         onApplyAiSuggestion={handleApplyAiSuggestion}
+        chatErrorMessage={chatErrorMessage}
+        onClearChatError={clearChatError}
         onInputChange={(e) => setChatInputText(e.target.value)}
         onOpenPreviewModal={(url) => setPreviewImageModalUrl(url)}
         onClosePreviewModal={() => setPreviewImageModalUrl(null)}

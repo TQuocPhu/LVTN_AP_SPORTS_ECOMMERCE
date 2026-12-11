@@ -1,5 +1,6 @@
 package com.web.ap_sports.service.admin.impl;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.web.ap_sports.dto.request.support.ProcessSupportReportRequest;
 import com.web.ap_sports.dto.request.support.RejectSupportReportRequest;
 import com.web.ap_sports.dto.response.support.SupportMessageResponse;
@@ -8,6 +9,7 @@ import com.web.ap_sports.entity.SupportConversation;
 import com.web.ap_sports.entity.SupportMessage;
 import com.web.ap_sports.entity.SupportReport;
 import com.web.ap_sports.entity.User;
+import com.web.ap_sports.enums.NotificationActionType;
 import com.web.ap_sports.enums.UserStatus;
 import com.web.ap_sports.exception.ResourceNotFoundException;
 import com.web.ap_sports.repository.SupportConversationRepository;
@@ -15,6 +17,8 @@ import com.web.ap_sports.repository.SupportMessageRepository;
 import com.web.ap_sports.repository.SupportReportRepository;
 import com.web.ap_sports.repository.UserRepository;
 import com.web.ap_sports.service.admin.AdminSupportReportService;
+import com.web.ap_sports.service.common.NotificationService;
+import com.web.ap_sports.util.SupportReportUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -24,7 +28,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Triển khai nghiệp vụ phê duyệt và xử lý báo cáo vi phạm dành riêng cho Quản trị viên (Admin).
@@ -43,30 +49,42 @@ public class AdminSupportReportServiceImpl implements AdminSupportReportService 
     private final SupportMessageRepository messageRepository;
     private final UserRepository userRepository;
     private final SimpMessagingTemplate messagingTemplate;
+    private final NotificationService notificationService;
+    private final ObjectMapper objectMapper;
 
     @Override
     @Transactional(readOnly = true)
     public List<SupportReportResponse> getPendingReports() {
         return reportRepository.findByStatusOrderByCreatedAtDesc("PENDING").stream()
-                .map(this::mapToResponse)
+                .map(r -> SupportReportUtils.toResponse(r, objectMapper))
                 .toList();
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Page<SupportReportResponse> getReports(String status, Pageable pageable) {
-        String queryStatus = (status == null || status.isBlank() || "ALL".equalsIgnoreCase(status))
-                ? "PENDING"
-                : status.trim().toUpperCase();
-        return reportRepository.findByStatusOrderByCreatedAtDesc(queryStatus, pageable)
-                .map(this::mapToResponse);
+    public Page<SupportReportResponse> getReports(String status, String keyword, Pageable pageable) {
+        String statusFilter = SupportReportUtils.normalizeStatusFilter(status);
+        String keywordPattern = SupportReportUtils.normalizeKeywordPattern(keyword);
+        return reportRepository.searchReportsForAdmin(statusFilter, keywordPattern, pageable)
+                .map(r -> SupportReportUtils.toResponse(r, objectMapper));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public SupportReportResponse.Summary getReportSummary() {
+        return new SupportReportResponse.Summary(
+                reportRepository.count(),
+                reportRepository.countByStatus("PENDING"),
+                reportRepository.countByStatus("PROCESSED"),
+                reportRepository.countByStatus("REJECTED")
+        );
     }
 
     @Override
     @Transactional(readOnly = true)
     public SupportReportResponse getPendingReportByConversation(Long conversationId) {
         return reportRepository.findFirstByConversationIdAndStatusOrderByCreatedAtDesc(conversationId, "PENDING")
-                .map(this::mapToResponse)
+                .map(r -> SupportReportUtils.toResponse(r, objectMapper))
                 .orElse(null);
     }
 
@@ -124,7 +142,10 @@ public class AdminSupportReportServiceImpl implements AdminSupportReportService 
         // Phát tín hiệu broadcast cập nhật hàng đợi để giao diện Staff/Admin refresh ngay lập tức
         broadcastQueueUpdated();
 
-        return mapToResponse(saved);
+        // Gửi thông báo kết quả xử lý về cho nhân viên đã gửi báo cáo
+        notifyReportingStaff(saved, admin, true, request != null && request.isBanCustomer());
+
+        return SupportReportUtils.toResponse(saved, objectMapper);
     }
 
     @Override
@@ -151,7 +172,50 @@ public class AdminSupportReportServiceImpl implements AdminSupportReportService 
         // Phát tín hiệu broadcast cập nhật hàng đợi để giao diện Staff mở lại nút báo cáo
         broadcastQueueUpdated();
 
-        return mapToResponse(saved);
+        // Gửi thông báo kết quả bác bỏ kèm ghi chú về cho nhân viên đã gửi báo cáo
+        notifyReportingStaff(saved, admin, false, false);
+
+        return SupportReportUtils.toResponse(saved, objectMapper);
+    }
+
+    /**
+     * Gửi thông báo tới nhân viên đã lập báo cáo khi Quản trị viên phê duyệt hoặc bác bỏ
+     */
+    private void notifyReportingStaff(SupportReport report, User admin, boolean isApproved, boolean isBanned) {
+        User staff = report.getReportedByStaff();
+        if (staff == null || staff.getId() == null) {
+            return;
+        }
+        try {
+            String customerName = report.getReportedCustomer() != null ? report.getReportedCustomer().getName() : "Khách hàng";
+            String actionLabel = isApproved
+                    ? (isBanned ? "đã phê duyệt & khóa tài khoản" : "đã phê duyệt (cảnh cáo)")
+                    : "đã bác bỏ";
+            String title = isApproved
+                    ? "Báo cáo vi phạm #" + report.getId() + " đã được phê duyệt"
+                    : "Báo cáo vi phạm #" + report.getId() + " đã bị bác bỏ";
+            String content = "Quản trị viên " + admin.getName() + " " + actionLabel
+                    + " báo cáo đối với " + customerName
+                    + (report.getAdminNote() != null && !report.getAdminNote().isBlank()
+                            ? ". Ghi chú: " + report.getAdminNote()
+                            : ".");
+
+            Map<String, Object> payload = new HashMap<>();
+            payload.put("title", title);
+            payload.put("content", content);
+            payload.put("reportId", report.getId());
+            payload.put("conversationId", report.getConversation() != null ? report.getConversation().getId() : null);
+
+            notificationService.sendToUser(
+                    staff.getId(),
+                    admin.getId(),
+                    NotificationActionType.SYSTEM_ALERT,
+                    "/admin/support-reports",
+                    objectMapper.writeValueAsString(payload)
+            );
+        } catch (Exception e) {
+            log.warn("Không thể gửi thông báo kết quả xử lý báo cáo #{} về cho nhân viên: {}", report.getId(), e.getMessage());
+        }
     }
 
     private User getAdminByEmail(String email) {
@@ -197,30 +261,11 @@ public class AdminSupportReportServiceImpl implements AdminSupportReportService 
         }
     }
 
-    private SupportReportResponse mapToResponse(SupportReport r) {
-        return SupportReportResponse.builder()
-                .id(r.getId())
-                .conversationId(r.getConversation() != null ? r.getConversation().getId() : null)
-                .reportedCustomerId(r.getReportedCustomer() != null ? r.getReportedCustomer().getId() : null)
-                .reportedCustomerName(r.getReportedCustomer() != null ? r.getReportedCustomer().getName() : "Không rõ")
-                .reportedCustomerEmail(r.getReportedCustomer() != null ? r.getReportedCustomer().getEmail() : "Không rõ")
-                .reportedByStaffId(r.getReportedByStaff() != null ? r.getReportedByStaff().getId() : null)
-                .reportedByStaffName(r.getReportedByStaff() != null ? r.getReportedByStaff().getName() : "Không rõ")
-                .reason(r.getReason())
-                .evidenceImageUrls(r.getEvidenceImageUrls())
-                .status(r.getStatus())
-                .adminNote(r.getAdminNote())
-                .processedByAdminId(r.getProcessedByAdmin() != null ? r.getProcessedByAdmin().getId() : null)
-                .processedByAdminName(r.getProcessedByAdmin() != null ? r.getProcessedByAdmin().getName() : null)
-                .processedAt(r.getProcessedAt())
-                .createdAt(r.getCreatedAt())
-                .build();
-    }
-
     private SupportMessageResponse mapToMessageResponse(SupportMessage m) {
         return SupportMessageResponse.builder()
                 .id(m.getId())
                 .conversationId(m.getConversation().getId())
+                .conversationStatus(m.getConversation() != null ? m.getConversation().getStatus() : null)
                 .senderId(m.getSender() != null ? m.getSender().getId() : null)
                 .senderName("Hệ thống AP Sports")
                 .senderRole(m.getSenderRole())

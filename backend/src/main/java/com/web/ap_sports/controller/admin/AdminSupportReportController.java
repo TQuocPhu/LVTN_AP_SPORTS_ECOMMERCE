@@ -36,11 +36,18 @@ public class AdminSupportReportController {
 
     @GetMapping
     public ResponseEntity<ApiResponse<Page<SupportReportResponse>>> getReports(
-            @RequestParam(required = false, defaultValue = "PENDING") String status,
+            @RequestParam(required = false, defaultValue = "ALL") String status,
+            @RequestParam(required = false) String keyword,
             @PageableDefault(size = 10) Pageable pageable
     ) {
-        Page<SupportReportResponse> page = adminSupportReportService.getReports(status, pageable);
+        Page<SupportReportResponse> page = adminSupportReportService.getReports(status, keyword, pageable);
         return ResponseEntity.ok(ApiResponse.success("Lấy danh sách báo cáo vi phạm thành công", page));
+    }
+
+    @GetMapping("/summary")
+    public ResponseEntity<ApiResponse<SupportReportResponse.Summary>> getReportSummary() {
+        SupportReportResponse.Summary summary = adminSupportReportService.getReportSummary();
+        return ResponseEntity.ok(ApiResponse.success("Lấy thống kê báo cáo vi phạm thành công", summary));
     }
 
     @GetMapping("/conversation/{conversationId}")

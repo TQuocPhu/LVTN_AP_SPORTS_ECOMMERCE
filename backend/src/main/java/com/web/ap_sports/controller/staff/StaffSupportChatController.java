@@ -98,6 +98,31 @@ public class StaffSupportChatController {
         return ResponseEntity.ok(ApiResponse.success("Đã gửi báo cáo vi phạm tới Ban quản trị thành công", response));
     }
 
+    /**
+     * Lấy danh sách báo cáo vi phạm do chính nhân viên đang đăng nhập đã gửi
+     */
+    @GetMapping("/my-reports")
+    public ResponseEntity<ApiResponse<Page<SupportReportResponse>>> getMySubmittedReports(
+            Authentication authentication,
+            @RequestParam(required = false, defaultValue = "ALL") String status,
+            @RequestParam(required = false) String keyword,
+            @PageableDefault(size = 10, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
+        Page<SupportReportResponse> page = staffSupportChatService
+                .getMySubmittedReports(authentication.getName(), status, keyword, pageable);
+        return ResponseEntity.ok(ApiResponse.success("Lấy danh sách báo cáo vi phạm đã gửi thành công", page));
+    }
+
+    /**
+     * Thống kê nhanh số lượng báo cáo vi phạm do chính nhân viên đã gửi
+     */
+    @GetMapping("/my-reports/summary")
+    public ResponseEntity<ApiResponse<SupportReportResponse.Summary>> getMySubmittedReportSummary(
+            Authentication authentication) {
+        SupportReportResponse.Summary summary = staffSupportChatService
+                .getMySubmittedReportSummary(authentication.getName());
+        return ResponseEntity.ok(ApiResponse.success("Lấy thống kê báo cáo đã gửi thành công", summary));
+    }
+
     @PostMapping("/conversations/{id}/read")
     public ResponseEntity<ApiResponse<Void>> markAsRead(
             Authentication authentication,

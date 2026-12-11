@@ -34,8 +34,13 @@ interface Props {
   // AI Smart Reply props (Agent 5)
   aiSuggestions?: string[];
   isLoadingAiSuggestions?: boolean;
+  isAiSuggestionsOpen?: boolean;
+  onToggleAiSuggestions?: () => void;
   onFetchAiSuggestions?: () => void;
   onApplyAiSuggestion?: (suggestion: string) => void;
+  // Cảnh báo lỗi gửi tin nhắn (như vi phạm ngôn từ từ phía Nhân viên)
+  chatErrorMessage?: string | null;
+  onClearChatError?: () => void;
   // Content Moderation & Báo Cáo Nhanh
   revealedMessageIds?: Record<number, boolean>;
   onToggleRevealOriginalContent?: (msgId: number) => void;
@@ -68,8 +73,12 @@ export default function SupportChatRoomUI({
   messagesEndRef,
   aiSuggestions,
   isLoadingAiSuggestions,
+  isAiSuggestionsOpen = true,
+  onToggleAiSuggestions,
   onFetchAiSuggestions,
   onApplyAiSuggestion,
+  chatErrorMessage,
+  onClearChatError,
   revealedMessageIds = {},
   onToggleRevealOriginalContent,
   onQuickReport,
@@ -86,14 +95,6 @@ export default function SupportChatRoomUI({
   onOpenResolveModal,
   onOpenReportModal,
 }: Props) {
-  const [isAiSuggestionsOpen, setIsAiSuggestionsOpen] = React.useState(true);
-
-  React.useEffect(() => {
-    if (aiSuggestions && aiSuggestions.length > 0) {
-      setIsAiSuggestionsOpen(true);
-    }
-  }, [aiSuggestions]);
-
   if (!conversation) {
     return (
       <div className="flex-1 flex flex-col items-center justify-center p-8 bg-slate-50 text-slate-500">
@@ -527,7 +528,7 @@ export default function SupportChatRoomUI({
                 </span>
                 <button
                   type="button"
-                  onClick={() => setIsAiSuggestionsOpen(!isAiSuggestionsOpen)}
+                  onClick={onToggleAiSuggestions}
                   className="p-1 rounded-md text-slate-500 hover:text-slate-700 hover:bg-slate-200/60 transition-colors cursor-pointer"
                   title={isAiSuggestionsOpen ? 'Thu gọn' : 'Mở rộng'}
                 >
@@ -565,7 +566,28 @@ export default function SupportChatRoomUI({
       )}
 
       {/* Chat Input Bar */}
-      <footer className="p-3 bg-white border-t border-slate-200 shadow-2xs">
+      <footer className="p-3 bg-white border-t border-slate-200 shadow-2xs space-y-2">
+        {chatErrorMessage && (
+          <div
+            role="alert"
+            className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <AlertTriangle className="w-4 h-4 text-red-600 shrink-0" />
+              <span className="break-words">{chatErrorMessage}</span>
+            </div>
+            {onClearChatError && (
+              <button
+                type="button"
+                onClick={onClearChatError}
+                className="p-1 rounded-md text-red-500 hover:text-red-700 hover:bg-red-100 transition-colors cursor-pointer shrink-0"
+                aria-label="Đóng cảnh báo"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        )}
         {isClosed ? (
           <div className="py-2.5 px-4 rounded-xl bg-slate-100 border border-slate-200 text-center space-y-1">
             <p className="text-xs text-slate-600 font-medium">

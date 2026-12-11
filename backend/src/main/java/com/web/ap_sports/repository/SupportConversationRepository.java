@@ -55,6 +55,16 @@ public interface SupportConversationRepository extends JpaRepository<SupportConv
     List<SupportConversation> findByStaffIdAndStatusInOrderByLastMessageAtDesc(Long staffId, List<String> statuses);
 
     /**
+     * Dành cho Quản trị viên (Admin): Lấy các ca đang phụ trách của chính Admin
+     * HOẶC bất kỳ ca nào đang có báo cáo vi phạm chờ duyệt (PENDING) từ nhân viên khác để kịp thời thẩm tra.
+     */
+    @Query("SELECT DISTINCT c FROM SupportConversation c " +
+           "WHERE (c.staff.id = :adminId AND c.status IN ('IN_PROGRESS', 'RESOLVED')) " +
+           "OR EXISTS (SELECT 1 FROM SupportReport r WHERE r.conversation.id = c.id AND r.status = 'PENDING') " +
+           "ORDER BY c.lastMessageAt DESC")
+    List<SupportConversation> findActiveOrPendingReportConversationsForAdmin(@Param("adminId") Long adminId);
+
+    /**
      * Lấy lịch sử ca hỗ trợ đã hoàn tất hoặc đã đóng (RESOLVED, CLOSED)
      */
     Page<SupportConversation> findByStatusInOrderByLastMessageAtDesc(List<String> statuses, Pageable pageable);

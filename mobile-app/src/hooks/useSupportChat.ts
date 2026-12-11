@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { Alert } from 'react-native';
 import { supportChatController, SupportMessage, SupportConversation } from '../controllers/support-chat-controller';
 import { customerOrderController } from '../controllers/customer-order-controller';
 import { useAuth } from '../context/AuthContext';
@@ -204,7 +205,9 @@ export const useSupportChat = () => {
       setInputText('');
       setSelectedOrder(null);
     } catch (err: any) {
-      console.warn('Lỗi gửi tin nhắn trực tiếp:', err);
+      const serverMsg =
+        err?.response?.data?.message || err?.message || 'Không thể gửi tin nhắn. Vui lòng thử lại.';
+      Alert.alert('Thông báo', serverMsg);
     } finally {
       setIsSending(false);
     }

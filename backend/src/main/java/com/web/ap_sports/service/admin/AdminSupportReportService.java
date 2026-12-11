@@ -19,9 +19,21 @@ public interface AdminSupportReportService {
     List<SupportReportResponse> getPendingReports();
 
     /**
-     * Lấy danh sách báo cáo vi phạm phân trang theo trạng thái (PENDING, PROCESSED, REJECTED)
+     * Lấy danh sách báo cáo vi phạm phân trang theo trạng thái (ALL, PENDING, PROCESSED, REJECTED) và từ khóa
      */
-    Page<SupportReportResponse> getReports(String status, Pageable pageable);
+    Page<SupportReportResponse> getReports(String status, String keyword, Pageable pageable);
+
+    /**
+     * Lấy danh sách báo cáo vi phạm phân trang theo trạng thái
+     */
+    default Page<SupportReportResponse> getReports(String status, Pageable pageable) {
+        return getReports(status, null, pageable);
+    }
+
+    /**
+     * Thống kê số lượng báo cáo vi phạm theo từng trạng thái cho Admin
+     */
+    SupportReportResponse.Summary getReportSummary();
 
     /**
      * Lấy báo cáo vi phạm đang chờ xử lý của một ca trò chuyện cụ thể

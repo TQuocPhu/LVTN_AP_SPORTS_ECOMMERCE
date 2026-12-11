@@ -18,6 +18,7 @@ import com.web.ap_sports.repository.SupportReportRepository;
 import com.web.ap_sports.repository.UserRepository;
 import com.web.ap_sports.service.common.NotificationService;
 import com.web.ap_sports.service.staff.StaffSupportChatService;
+import com.web.ap_sports.util.SupportReportUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -59,9 +60,18 @@ public class StaffSupportChatServiceImpl implements StaffSupportChatService {
     @Transactional(readOnly = true)
     public List<SupportConversationResponse> getMyActiveConversations(String staffEmail) {
         User staff = getUserByEmail(staffEmail);
-        return conversationRepository.findByStaffIdAndStatusInOrderByLastMessageAtDesc(
-                staff.getId(), List.of("IN_PROGRESS", "RESOLVED")).stream()
+        // Nếu là Admin: lấy cả các ca đang phụ trách VÀ bất kỳ ca nào đang có báo cáo vi phạm PENDING từ nhân viên khác
+        List<SupportConversation> conversations = isAdmin(staff)
+                ? conversationRepository.findActiveOrPendingReportConversationsForAdmin(staff.getId())
+                : conversationRepository.findByStaffIdAndStatusInOrderByLastMessageAtDesc(
+                        staff.getId(), List.of("IN_PROGRESS", "RESOLVED"));
+
+        return conversations.stream()
                 .map(this::mapToStaffConversationResponse)
+                .sorted((a, b) -> Boolean.compare(
+                        Boolean.TRUE.equals(b.getHasPendingReport()),
+                        Boolean.TRUE.equals(a.getHasPendingReport())
+                ))
                 .collect(Collectors.toList());
     }
 
@@ -231,7 +241,7 @@ public class StaffSupportChatServiceImpl implements StaffSupportChatService {
 
         SupportReport saved = reportRepository.save(report);
 
-        // Gửi thông báo WebSocket tới chuông thông báo của toàn bộ ADMIN
+        // Gửi thông báo WebSocket tới chuông thông báo của toàn bộ ADMIN, dẫn thẳng tới ca chat cần thẩm tra
         try {
             Map<String, Object> payloadMap = new HashMap<>();
             payloadMap.put("title", "Cảnh báo vi phạm từ nhân viên " + staff.getName());
@@ -239,9 +249,12 @@ public class StaffSupportChatServiceImpl implements StaffSupportChatService {
             payloadMap.put("reportId", saved.getId());
             payloadMap.put("conversationId", conversationId);
             payloadMap.put("customerId", customer.getId());
+            payloadMap.put("customerName", customer.getName());
+            payloadMap.put("staffName", staff.getName());
+            payloadMap.put("reason", request.getReason().trim());
 
             String payloadStr = objectMapper.writeValueAsString(payloadMap);
-            String targetUrl = "/admin/users?highlight=" + customer.getId();
+            String targetUrl = "/admin/support-chat?conversationId=" + conversationId;
 
             notificationService.sendToInternalUsers(
                     List.of("ADMIN"),
@@ -255,7 +268,33 @@ public class StaffSupportChatServiceImpl implements StaffSupportChatService {
             log.error("Lỗi khi gửi thông báo vi phạm tới Admin", e);
         }
 
-        return mapToReportResponse(saved);
+        // Cập nhật hàng đợi realtime để giao diện Admin đang mở /admin/support-chat thấy ngay ca chờ duyệt
+        notifyStaffQueueUpdated();
+
+        return SupportReportUtils.toResponse(saved, objectMapper);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<SupportReportResponse> getMySubmittedReports(String staffEmail, String status, String keyword, Pageable pageable) {
+        User staff = getUserByEmail(staffEmail);
+        String statusFilter = SupportReportUtils.normalizeStatusFilter(status);
+        String keywordPattern = SupportReportUtils.normalizeKeywordPattern(keyword);
+        return reportRepository.searchReportsByStaff(staff.getId(), statusFilter, keywordPattern, pageable)
+                .map(r -> SupportReportUtils.toResponse(r, objectMapper));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public SupportReportResponse.Summary getMySubmittedReportSummary(String staffEmail) {
+        User staff = getUserByEmail(staffEmail);
+        long staffId = staff.getId();
+        return new SupportReportResponse.Summary(
+                reportRepository.countByReportedByStaffId(staffId),
+                reportRepository.countByReportedByStaffIdAndStatus(staffId, "PENDING"),
+                reportRepository.countByReportedByStaffIdAndStatus(staffId, "PROCESSED"),
+                reportRepository.countByReportedByStaffIdAndStatus(staffId, "REJECTED")
+        );
     }
 
     @Override
@@ -354,10 +393,7 @@ public class StaffSupportChatServiceImpl implements StaffSupportChatService {
             reportedByStaffName = rep.getReportedByStaff() != null ? rep.getReportedByStaff().getName() : null;
             reportCreatedAt = rep.getCreatedAt();
             if (rep.getEvidenceImageUrls() != null && !rep.getEvidenceImageUrls().isBlank()) {
-                try {
-                    evidenceUrls = objectMapper.readValue(rep.getEvidenceImageUrls(),
-                            objectMapper.getTypeFactory().constructCollectionType(List.class, String.class));
-                } catch (Exception ignored) {}
+                evidenceUrls = SupportReportUtils.parseEvidenceUrls(rep.getEvidenceImageUrls(), objectMapper);
             }
         }
 
@@ -407,26 +443,6 @@ public class StaffSupportChatServiceImpl implements StaffSupportChatService {
                 .maskedContent(m.getMaskedContent())
                 .originalContent(m.getContent())
                 .createdAt(m.getCreatedAt())
-                .build();
-    }
-
-    private SupportReportResponse mapToReportResponse(SupportReport r) {
-        return SupportReportResponse.builder()
-                .id(r.getId())
-                .conversationId(r.getConversation().getId())
-                .reportedCustomerId(r.getReportedCustomer().getId())
-                .reportedCustomerName(r.getReportedCustomer().getName())
-                .reportedCustomerEmail(r.getReportedCustomer().getEmail())
-                .reportedByStaffId(r.getReportedByStaff().getId())
-                .reportedByStaffName(r.getReportedByStaff().getName())
-                .reason(r.getReason())
-                .evidenceImageUrls(r.getEvidenceImageUrls())
-                .status(r.getStatus())
-                .adminNote(r.getAdminNote())
-                .processedByAdminId(r.getProcessedByAdmin() != null ? r.getProcessedByAdmin().getId() : null)
-                .processedByAdminName(r.getProcessedByAdmin() != null ? r.getProcessedByAdmin().getName() : null)
-                .processedAt(r.getProcessedAt())
-                .createdAt(r.getCreatedAt())
                 .build();
     }
 }

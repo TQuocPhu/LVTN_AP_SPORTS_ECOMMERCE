@@ -8,6 +8,8 @@ export interface SupportMessage {
   senderName: string;
   senderAvatar?: string;
   content: string;
+  isViolation?: boolean;
+  maskedContent?: string;
   attachmentUrl?: string;
   mediaUrl?: string;
   messageType?: 'TEXT' | 'IMAGE';

@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import Link from 'next/link';
 import {
   Inbox,
   MessageSquare,
@@ -11,6 +12,7 @@ import {
   Loader2,
   History,
   Star,
+  ShieldAlert,
 } from 'lucide-react';
 import { SupportConversation } from '@/types/support-chat';
 
@@ -49,15 +51,25 @@ export default function SupportQueueListUI({
           <MessageSquare className="w-5 h-5 text-orange-600" />
           <h2 className="font-bold text-sm text-slate-800">Tổng Đài Hỗ Trợ</h2>
         </div>
-        <button
-          type="button"
-          onClick={onRefresh}
-          disabled={isLoading}
-          className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
-          title="Làm mới dữ liệu"
-        >
-          <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin text-orange-600' : ''}`} />
-        </button>
+        <div className="flex items-center gap-1">
+          <Link
+            href="/admin/support-reports"
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 transition-colors"
+            title="Xem danh sách báo cáo vi phạm"
+          >
+            <ShieldAlert className="w-3.5 h-3.5 text-red-600" />
+            <span>Báo cáo VP</span>
+          </Link>
+          <button
+            type="button"
+            onClick={onRefresh}
+            disabled={isLoading}
+            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+            title="Làm mới dữ liệu"
+          >
+            <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin text-orange-600' : ''}`} />
+          </button>
+        </div>
       </div>
 
       {/* Segmented 3-Tabs */}
@@ -272,6 +284,11 @@ export default function SupportQueueListUI({
                   <p className="text-[11px] text-slate-500 truncate pl-10.5">
                     {conv.subject}
                   </p>
+                  {conv.hasPendingReport && conv.pendingReportedByStaffName && (
+                    <p className="text-[10px] text-red-600 font-medium truncate pl-10.5 mt-0.5">
+                      NV báo cáo: {conv.pendingReportedByStaffName}
+                    </p>
+                  )}
 
                   <div className="flex items-center justify-between text-[10px] text-slate-400 pt-1.5 pl-10.5">
                     <span>
@@ -372,6 +389,11 @@ export default function SupportQueueListUI({
                   <p className="text-[11px] text-slate-500 truncate pl-10.5">
                     {conv.subject}
                   </p>
+                  {conv.hasPendingReport && conv.pendingReportedByStaffName && (
+                    <p className="text-[10px] text-red-600 font-medium truncate pl-10.5 mt-0.5">
+                      NV báo cáo: {conv.pendingReportedByStaffName}
+                    </p>
+                  )}
 
                   <div className="flex items-center justify-between text-[10px] text-slate-400 pt-1.5 pl-10.5">
                     <span>

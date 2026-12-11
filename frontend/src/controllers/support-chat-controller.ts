@@ -3,6 +3,9 @@ import {
   SupportConversation,
   SupportMessage,
   SupportReport,
+  SupportReportListQuery,
+  SupportReportPageData,
+  SupportReportSummary,
   CreateConversationRequest,
   SendSupportMessageRequest,
   RateConversationRequest,
@@ -175,6 +178,7 @@ export const supportChatController = {
 
   /**
    * Nhân viên gửi tin nhắn phản hồi cho khách hàng.
+   * Bật toast lỗi tự động của apiClient để cảnh báo ngay khi bị chặn ngôn từ vi phạm.
    */
   async sendStaffMessage(
     conversationId: number,
@@ -183,7 +187,7 @@ export const supportChatController = {
     return apiClient.post<ApiResponse<SupportMessage>>(
       `/staff/support-chat/conversations/${conversationId}/messages`,
       data,
-      { showSuccessToast: false, suppressErrorToast: true }
+      { showSuccessToast: false, suppressErrorToast: false }
     );
   },
 
@@ -209,6 +213,33 @@ export const supportChatController = {
       `/staff/support-chat/conversations/${conversationId}/report`,
       data,
       { showSuccessToast: true, suppressErrorToast: false }
+    );
+  },
+
+  /**
+   * Nhân viên lấy danh sách các báo cáo vi phạm do chính mình đã gửi (có lọc và phân trang).
+   */
+  async getMySubmittedReports(
+    query: SupportReportListQuery = {}
+  ): Promise<ApiResponse<SupportReportPageData>> {
+    const params = new URLSearchParams();
+    if (query.status) params.set('status', query.status);
+    if (query.keyword?.trim()) params.set('keyword', query.keyword.trim());
+    params.set('page', String(query.page ?? 0));
+    params.set('size', String(query.size ?? 10));
+    return apiClient.get<ApiResponse<SupportReportPageData>>(
+      `/staff/support-chat/my-reports?${params.toString()}`,
+      { showSuccessToast: false, suppressErrorToast: true }
+    );
+  },
+
+  /**
+   * Thống kê nhanh số lượng báo cáo vi phạm do chính nhân viên đã gửi.
+   */
+  async getMySubmittedReportSummary(): Promise<ApiResponse<SupportReportSummary>> {
+    return apiClient.get<ApiResponse<SupportReportSummary>>(
+      '/staff/support-chat/my-reports/summary',
+      { showSuccessToast: false, suppressErrorToast: true }
     );
   },
 

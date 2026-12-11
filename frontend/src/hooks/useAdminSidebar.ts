@@ -6,6 +6,7 @@ import { useAdminAuth } from '@/hooks/useAdminAuth';
 import { useNotificationContext } from '@/context/NotificationContext';
 import { warehouseInventoryController } from '@/controllers/warehouse-inventory-controller';
 import { supportChatController } from '@/controllers/support-chat-controller';
+import { adminSupportReportController } from '@/controllers/admin-support-report-controller';
 import { importRequestController } from '@/controllers/import-request-controller';
 import {
   LayoutDashboard,
@@ -25,6 +26,7 @@ import {
   Boxes,
   ClipboardList,
   Truck,
+  ShieldAlert,
 } from 'lucide-react';
 
 export interface MenuItem {
@@ -33,7 +35,7 @@ export interface MenuItem {
   icon: React.ElementType;
   permission?: string;
   allowedRoles?: string[];
-  badge?: 'lowStock' | 'supportQueue' | 'importRequests';
+  badge?: 'lowStock' | 'supportQueue' | 'importRequests' | 'supportReports';
 }
 
 export interface MenuGroup {
@@ -48,6 +50,7 @@ export function useAdminSidebar() {
   const { user } = useAdminAuth();
   const [lowStockCount, setLowStockCount] = useState<number>(0);
   const [waitingSupportCount, setWaitingSupportCount] = useState<number>(0);
+  const [pendingSupportReportCount, setPendingSupportReportCount] = useState<number>(0);
   const [pendingImportCount, setPendingImportCount] = useState<number>(0);
   const [openGroupIds, setOpenGroupIds] = useState<string[]>([]);
 
@@ -99,16 +102,37 @@ export function useAdminSidebar() {
     }
   }, [canAccessSupport]);
 
+  const loadPendingSupportReportCount = useCallback(async (isMounted = true) => {
+    if (!canAccessSupport || !user) return;
+    try {
+      const res =
+        user.roleName === 'ADMIN'
+          ? await adminSupportReportController.getReportSummary()
+          : await supportChatController.getMySubmittedReportSummary();
+      if (isMounted && res.data) {
+        setPendingSupportReportCount(res.data.pending || 0);
+      }
+    } catch {
+      // Silent catch
+    }
+  }, [canAccessSupport, user]);
+
   useEffect(() => {
     if (!user) return;
     let isMounted = true;
     loadLowStockAlerts(isMounted);
     loadWaitingSupportCount(isMounted);
+    loadPendingSupportReportCount(isMounted);
     loadPendingImportCount(isMounted);
 
     // Lắng nghe các sự kiện cập nhật realtime từ WebSocket
     const handleSupportUpdated = () => {
       loadWaitingSupportCount(true);
+      loadPendingSupportReportCount(true);
+    };
+
+    const handleSupportReportsUpdated = () => {
+      loadPendingSupportReportCount(true);
     };
 
     const handleInventoryUpdated = () => {
@@ -120,6 +144,7 @@ export function useAdminSidebar() {
     };
 
     window.addEventListener('support_queue_updated', handleSupportUpdated);
+    window.addEventListener('support_reports_updated', handleSupportReportsUpdated);
     window.addEventListener('inventory_updated', handleInventoryUpdated);
     window.addEventListener('import_requests_updated', handleImportRequestsUpdated);
 
@@ -138,6 +163,7 @@ export function useAdminSidebar() {
     return () => {
       isMounted = false;
       window.removeEventListener('support_queue_updated', handleSupportUpdated);
+      window.removeEventListener('support_reports_updated', handleSupportReportsUpdated);
       window.removeEventListener('inventory_updated', handleInventoryUpdated);
       window.removeEventListener('import_requests_updated', handleImportRequestsUpdated);
       if (bc) {
@@ -146,7 +172,7 @@ export function useAdminSidebar() {
         } catch {}
       }
     };
-  }, [user, loadLowStockAlerts, loadWaitingSupportCount, loadPendingImportCount]);
+  }, [user, loadLowStockAlerts, loadWaitingSupportCount, loadPendingSupportReportCount, loadPendingImportCount]);
 
   useEffect(() => {
     if (notifications && notifications.length > 0) {
@@ -172,6 +198,9 @@ export function useAdminSidebar() {
 
       if (latest.actionType === 'NEW_SUPPORT_REQUEST') {
         loadWaitingSupportCount();
+      }
+      if (latest.actionType === 'SYSTEM_ALERT') {
+        loadPendingSupportReportCount();
       }
     }
   }, [notifications, loadLowStockAlerts, loadPendingImportCount, loadWaitingSupportCount]);
@@ -294,6 +323,14 @@ export function useAdminSidebar() {
             permission: 'SUPPORT_LIVE_CHAT',
             allowedRoles: ['ADMIN', 'STAFF'],
             badge: 'supportQueue',
+          },
+          {
+            title: 'Báo Cáo Vi Phạm',
+            href: '/admin/support-reports',
+            icon: ShieldAlert,
+            permission: 'SUPPORT_LIVE_CHAT',
+            allowedRoles: ['ADMIN', 'STAFF'],
+            badge: 'supportReports',
           },
           {
             title: 'Quản Lý Đánh Giá',
@@ -439,6 +476,7 @@ export function useAdminSidebar() {
     visibleMenuItems,
     lowStockCount,
     waitingSupportCount,
+    pendingSupportReportCount,
     pendingImportCount,
   };
 }

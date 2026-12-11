@@ -30,4 +30,14 @@ public interface StaffSupportChatService {
     Page<SupportConversationResponse> getConversationHistory(String staffEmail, org.springframework.data.domain.Pageable pageable);
 
     void markAsRead(String staffEmail, Long conversationId);
+
+    /**
+     * Lấy danh sách báo cáo vi phạm do chính nhân viên đang đăng nhập đã gửi (phân trang, lọc trạng thái & từ khóa)
+     */
+    Page<SupportReportResponse> getMySubmittedReports(String staffEmail, String status, String keyword, Pageable pageable);
+
+    /**
+     * Thống kê nhanh số lượng báo cáo vi phạm do chính nhân viên đã gửi
+     */
+    SupportReportResponse.Summary getMySubmittedReportSummary(String staffEmail);
 }

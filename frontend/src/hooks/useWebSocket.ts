@@ -330,6 +330,48 @@ export function useWebSocket() {
                 },
               });
             }
+
+            // Bắn popup thông báo thời gian thực cho Cảnh báo vi phạm / Kết quả duyệt báo cáo CSKH (SYSTEM_ALERT)
+            if (newNotification.actionType === 'SYSTEM_ALERT') {
+              let convId = '';
+              let reportId = 'general';
+              let alertTitle = newNotification.title || '🚨 Cảnh Báo Vi Phạm Chuẩn Mực';
+              let alertDesc = newNotification.message || 'Có báo cáo vi phạm mới cần xem xét.';
+              try {
+                if (newNotification.payload) {
+                  const p = JSON.parse(newNotification.payload);
+                  if (p.conversationId) convId = String(p.conversationId);
+                  if (p.reportId) reportId = String(p.reportId);
+                  if (p.title) alertTitle = p.title;
+                  if (p.content) alertDesc = p.content;
+                }
+              } catch {}
+
+              if (typeof window !== 'undefined') {
+                window.dispatchEvent(new CustomEvent('support_queue_updated'));
+                window.dispatchEvent(new CustomEvent('support_reports_updated'));
+              }
+
+              if (!shouldThrottlePopup(`system_alert_${reportId}`, 5000)) {
+                playNotificationSound('warning');
+                const destination =
+                  newNotification.targetUrl ||
+                  (convId ? `/admin/support-chat?conversationId=${convId}` : '/admin/support-reports');
+                toast.error(alertTitle, {
+                  id: `system_alert_${reportId}`,
+                  description: alertDesc,
+                  duration: 10000,
+                  action: {
+                    label: destination.includes('support-chat') ? 'Thẩm Tra Ngay' : 'Xem Báo Cáo',
+                    onClick: () => {
+                      if (typeof window !== 'undefined') {
+                        window.location.href = destination;
+                      }
+                    },
+                  },
+                });
+              }
+            }
           } catch (e) {
             console.error('Lỗi parse JSON thông báo:', e);
           }

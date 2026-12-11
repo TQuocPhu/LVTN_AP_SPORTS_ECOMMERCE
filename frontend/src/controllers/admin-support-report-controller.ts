@@ -1,6 +1,9 @@
 import { apiClient, ApiResponse } from '@/services/api-client';
 import {
   SupportReport,
+  SupportReportListQuery,
+  SupportReportPageData,
+  SupportReportSummary,
   ProcessSupportReportRequest,
   RejectSupportReportRequest,
 } from '@/types/support-chat';
@@ -10,6 +13,33 @@ import {
  * Tuân thủ quy chuẩn Layer Architecture: component/hook -> controller -> apiClient -> backend API.
  */
 export const adminSupportReportController = {
+  /**
+   * Lấy danh sách toàn bộ báo cáo vi phạm có lọc trạng thái, từ khóa và phân trang cho Admin.
+   */
+  async getReports(
+    query: SupportReportListQuery = {}
+  ): Promise<ApiResponse<SupportReportPageData>> {
+    const params = new URLSearchParams();
+    if (query.status) params.set('status', query.status);
+    if (query.keyword?.trim()) params.set('keyword', query.keyword.trim());
+    params.set('page', String(query.page ?? 0));
+    params.set('size', String(query.size ?? 10));
+    return apiClient.get<ApiResponse<SupportReportPageData>>(
+      `/admin/support-reports?${params.toString()}`,
+      { showSuccessToast: false, suppressErrorToast: true }
+    );
+  },
+
+  /**
+   * Lấy thống kê số lượng báo cáo vi phạm theo từng trạng thái cho Admin.
+   */
+  async getReportSummary(): Promise<ApiResponse<SupportReportSummary>> {
+    return apiClient.get<ApiResponse<SupportReportSummary>>(
+      '/admin/support-reports/summary',
+      { showSuccessToast: false, suppressErrorToast: true }
+    );
+  },
+
   /**
    * Lấy danh sách toàn bộ báo cáo vi phạm đang ở trạng thái chờ duyệt (PENDING).
    */

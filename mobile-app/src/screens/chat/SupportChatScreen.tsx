@@ -160,7 +160,8 @@ export const SupportChatScreen: React.FC = () => {
                   <ChatBubble
                     isUser={isUser}
                     senderName={!isUser ? liveItem.senderName || 'Chuyên viên CSKH' : undefined}
-                    text={liveItem.content}
+                    text={liveItem.isViolation ? (liveItem.maskedContent || liveItem.content) : liveItem.content}
+                    isViolation={Boolean(liveItem.isViolation)}
                     timestamp={new Date(liveItem.createdAt).toLocaleTimeString('vi-VN', {
                       hour: '2-digit',
                       minute: '2-digit',

@@ -7,7 +7,9 @@ import com.web.ap_sports.dto.request.customer.CreateReviewRequest;
 import com.web.ap_sports.dto.request.staff.ReplyContactRequest;
 import com.web.ap_sports.dto.request.support.CreateConversationRequest;
 import com.web.ap_sports.dto.request.support.CreateSupportReportRequest;
+import com.web.ap_sports.dto.request.support.ProcessSupportReportRequest;
 import com.web.ap_sports.dto.request.support.RateConversationRequest;
+import com.web.ap_sports.dto.request.support.RejectSupportReportRequest;
 import com.web.ap_sports.dto.request.support.SendSupportMessageRequest;
 import com.web.ap_sports.dto.response.admin.AdminReviewDetailResponse;
 import com.web.ap_sports.dto.response.customer.ContactResponse;
@@ -21,6 +23,8 @@ import com.web.ap_sports.enums.OrderStatus;
 import com.web.ap_sports.enums.UserStatus;
 import com.web.ap_sports.exception.AppException;
 import com.web.ap_sports.repository.*;
+import com.web.ap_sports.service.admin.impl.AdminReviewServiceImpl;
+import com.web.ap_sports.service.admin.impl.AdminSupportReportServiceImpl;
 import com.web.ap_sports.service.ai.ContentModerationAiService;
 import com.web.ap_sports.service.common.CloudinaryService;
 import com.web.ap_sports.service.common.EmailService;
@@ -30,7 +34,6 @@ import com.web.ap_sports.service.customer.impl.CustomerReviewServiceImpl;
 import com.web.ap_sports.service.customer.impl.CustomerSupportChatServiceImpl;
 import com.web.ap_sports.service.staff.impl.StaffContactServiceImpl;
 import com.web.ap_sports.service.staff.impl.StaffSupportChatServiceImpl;
-import com.web.ap_sports.service.admin.impl.AdminReviewServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -41,6 +44,10 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 
 import java.time.LocalDateTime;
@@ -98,6 +105,7 @@ public class SupportChatAndCustomerInteractionTest {
 
     private CustomerSupportChatServiceImpl customerSupportChatService;
     private StaffSupportChatServiceImpl staffSupportChatService;
+    private AdminSupportReportServiceImpl adminSupportReportService;
     private CustomerContactServiceImpl customerContactService;
     private StaffContactServiceImpl staffContactService;
     private CustomerReviewServiceImpl customerReviewService;
@@ -105,8 +113,10 @@ public class SupportChatAndCustomerInteractionTest {
 
     private User sampleCustomer;
     private User sampleStaff;
+    private User sampleAdmin;
     private Role customerRole;
     private Role staffRole;
+    private Role adminRole;
 
     @BeforeEach
     void setUp() {
@@ -114,6 +124,7 @@ public class SupportChatAndCustomerInteractionTest {
 
         customerRole = Role.builder().id(1L).name("CUSTOMER").build();
         staffRole = Role.builder().id(2L).name("STAFF").build();
+        adminRole = Role.builder().id(3L).name("ADMIN").build();
 
         sampleCustomer = User.builder()
                 .id(10L)
@@ -131,6 +142,24 @@ public class SupportChatAndCustomerInteractionTest {
                 .employeeCode("NV-001")
                 .status(UserStatus.active)
                 .build();
+
+        sampleAdmin = User.builder()
+                .id(30L)
+                .email("admin@apsports.vn")
+                .name("Quản Trị Viên")
+                .role(adminRole)
+                .status(UserStatus.active)
+                .build();
+
+        adminSupportReportService = new AdminSupportReportServiceImpl(
+                reportRepository,
+                conversationRepository,
+                messageRepository,
+                userRepository,
+                messagingTemplate,
+                notificationService,
+                objectMapper
+        );
 
         customerSupportChatService = new CustomerSupportChatServiceImpl(
                 conversationRepository,
@@ -531,7 +560,131 @@ public class SupportChatAndCustomerInteractionTest {
             assertEquals(901L, response.getId());
             assertEquals("PENDING", response.getStatus());
             verify(reportRepository).save(any(SupportReport.class));
-            verify(notificationService).sendToInternalUsers(eq(List.of("ADMIN")), eq(sampleStaff.getId()), eq(NotificationActionType.SYSTEM_ALERT), anyString(), anyString());
+            verify(notificationService).sendToInternalUsers(
+                    eq(List.of("ADMIN")),
+                    eq(sampleStaff.getId()),
+                    eq(NotificationActionType.SYSTEM_ALERT),
+                    eq("/admin/support-chat?conversationId=105"),
+                    anyString()
+            );
+        }
+
+        @Test
+        @DisplayName("TC-STAFF-CHAT-06: Staff chỉ xem được các báo cáo vi phạm do chính mình gửi (chống IDOR)")
+        void testGetMySubmittedReports_ShouldFilterByCurrentStaffId() {
+            SupportConversation conv = SupportConversation.builder().id(105L).customer(sampleCustomer).status("IN_PROGRESS").build();
+            SupportReport report = SupportReport.builder()
+                    .id(902L)
+                    .conversation(conv)
+                    .reportedCustomer(sampleCustomer)
+                    .reportedByStaff(sampleStaff)
+                    .reason("Xúc phạm nhân viên")
+                    .evidenceImageUrls("[\"https://cdn.example.com/ev1.jpg\"]")
+                    .status("PENDING")
+                    .createdAt(LocalDateTime.now())
+                    .build();
+
+            when(userRepository.findByEmail(sampleStaff.getEmail())).thenReturn(Optional.of(sampleStaff));
+            Pageable pageable = PageRequest.of(0, 10);
+            when(reportRepository.searchReportsByStaff(eq(sampleStaff.getId()), eq(""), eq(""), eq(pageable)))
+                    .thenReturn(new PageImpl<>(List.of(report), pageable, 1));
+
+            Page<SupportReportResponse> result = staffSupportChatService.getMySubmittedReports(
+                    sampleStaff.getEmail(), "ALL", null, pageable);
+
+            assertEquals(1, result.getTotalElements());
+            assertEquals(sampleStaff.getId(), result.getContent().get(0).getReportedByStaffId());
+            assertEquals(List.of("https://cdn.example.com/ev1.jpg"), result.getContent().get(0).getEvidenceUrls());
+        }
+
+        @Test
+        @DisplayName("TC-STAFF-CHAT-07: Admin thấy được ca đang có báo cáo PENDING của nhân viên khác để thẩm tra")
+        void testGetMyActiveConversations_AsAdmin_ShouldIncludePendingReportedConversations() {
+            SupportConversation staffConv = SupportConversation.builder()
+                    .id(108L)
+                    .customer(sampleCustomer)
+                    .staff(sampleStaff)
+                    .status("IN_PROGRESS")
+                    .lastMessageAt(LocalDateTime.now())
+                    .build();
+            SupportReport pending = SupportReport.builder()
+                    .id(905L)
+                    .conversation(staffConv)
+                    .reportedCustomer(sampleCustomer)
+                    .reportedByStaff(sampleStaff)
+                    .reason("Quấy rối")
+                    .status("PENDING")
+                    .build();
+
+            when(userRepository.findByEmail(sampleAdmin.getEmail())).thenReturn(Optional.of(sampleAdmin));
+            when(conversationRepository.findActiveOrPendingReportConversationsForAdmin(sampleAdmin.getId()))
+                    .thenReturn(List.of(staffConv));
+            when(reportRepository.findFirstByConversationIdAndStatusOrderByCreatedAtDesc(108L, "PENDING"))
+                    .thenReturn(Optional.of(pending));
+
+            List<SupportConversationResponse> list = staffSupportChatService.getMyActiveConversations(sampleAdmin.getEmail());
+
+            assertEquals(1, list.size());
+            assertTrue(Boolean.TRUE.equals(list.get(0).getHasPendingReport()));
+            assertEquals(905L, list.get(0).getPendingReportId());
+        }
+
+        @Test
+        @DisplayName("TC-ADMIN-REP-01: Admin lọc tất cả báo cáo (status=ALL) và duyệt khóa tài khoản kèm conversationStatus CLOSED realtime")
+        void testAdminGetAllAndProcessReportWithBan_ShouldSyncClosedStatusAndNotifyStaff() {
+            SupportConversation conv = SupportConversation.builder()
+                    .id(110L)
+                    .customer(sampleCustomer)
+                    .staff(sampleStaff)
+                    .status("IN_PROGRESS")
+                    .build();
+            SupportReport report = SupportReport.builder()
+                    .id(910L)
+                    .conversation(conv)
+                    .reportedCustomer(sampleCustomer)
+                    .reportedByStaff(sampleStaff)
+                    .reason("Đe dọa bạo lực")
+                    .status("PENDING")
+                    .createdAt(LocalDateTime.now())
+                    .build();
+
+            Pageable pageable = PageRequest.of(0, 10);
+            when(reportRepository.searchReportsForAdmin(eq(""), eq("%đe dọa%"), eq(pageable)))
+                    .thenReturn(new PageImpl<>(List.of(report), pageable, 1));
+
+            Page<SupportReportResponse> page = adminSupportReportService.getReports("ALL", "Đe dọa", pageable);
+            assertEquals(1, page.getTotalElements());
+
+            when(userRepository.findByEmail(sampleAdmin.getEmail())).thenReturn(Optional.of(sampleAdmin));
+            when(reportRepository.findById(910L)).thenReturn(Optional.of(report));
+            when(messageRepository.save(any(SupportMessage.class))).thenAnswer(inv -> {
+                SupportMessage m = inv.getArgument(0);
+                m.setId(777L);
+                return m;
+            });
+            when(reportRepository.save(any(SupportReport.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            ProcessSupportReportRequest req = new ProcessSupportReportRequest();
+            req.setBanCustomer(true);
+            req.setAdminNote("Đã khóa tài khoản vi phạm");
+
+            SupportReportResponse processed = adminSupportReportService.processReport(sampleAdmin.getEmail(), 910L, req);
+
+            assertEquals("PROCESSED", processed.getStatus());
+            assertEquals(UserStatus.banned, sampleCustomer.getStatus());
+            assertEquals("CLOSED", conv.getStatus());
+            verify(messagingTemplate).convertAndSendToUser(
+                    eq(String.valueOf(sampleCustomer.getId())),
+                    eq("/queue/support-chat"),
+                    argThat((SupportMessageResponse msg) -> "CLOSED".equals(msg.getConversationStatus()))
+            );
+            verify(notificationService).sendToUser(
+                    eq(sampleStaff.getId()),
+                    eq(sampleAdmin.getId()),
+                    eq(NotificationActionType.SYSTEM_ALERT),
+                    eq("/admin/support-reports"),
+                    anyString()
+            );
         }
     }
 
