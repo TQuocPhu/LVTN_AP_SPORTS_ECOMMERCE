@@ -69,8 +69,9 @@ export function useSupportReports() {
   const [detailReport, setDetailReport] = useState<SupportReport | null>(null);
   const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
 
-  // Modal Thẩm tra / Phê duyệt báo cáo dành riêng cho Admin (tái sử dụng AdminReportReviewModalUI)
+  // Modal Thẩm tra / Phê duyệt hoặc Không duyệt báo cáo dành riêng cho Admin
   const [reviewTargetReport, setReviewTargetReport] = useState<SupportReport | null>(null);
+  const [reviewModalMode, setReviewModalMode] = useState<'review' | 'reject'>('review');
   const [isProcessingReport, setIsProcessingReport] = useState<boolean>(false);
   const [adminReviewNote, setAdminReviewNote] = useState<string>('');
   const [isBanCustomerChecked, setIsBanCustomerChecked] = useState<boolean>(true);
@@ -173,8 +174,19 @@ export function useSupportReports() {
   const openReviewModal = useCallback((report: SupportReport) => {
     if (!isAdmin) return;
     setReviewTargetReport(report);
+    setReviewModalMode('review');
     setAdminReviewNote('');
     setIsBanCustomerChecked(true);
+    setReviewErrorMessage(null);
+  }, [isAdmin]);
+
+  // Modal Không duyệt báo cáo (chế độ nhập lý do từ chối bắt buộc)
+  const openRejectModal = useCallback((report: SupportReport) => {
+    if (!isAdmin) return;
+    setReviewTargetReport(report);
+    setReviewModalMode('reject');
+    setAdminReviewNote('');
+    setIsBanCustomerChecked(false);
     setReviewErrorMessage(null);
   }, [isAdmin]);
 
@@ -284,8 +296,9 @@ export function useSupportReports() {
     closeDetailModal,
     previewImageUrl,
     setPreviewImageUrl,
-    // Thẩm tra / Phê duyệt báo cáo (Admin)
+    // Thẩm tra / Phê duyệt hoặc Không duyệt báo cáo (Admin)
     isReviewModalOpen: Boolean(reviewTargetReport),
+    reviewModalMode,
     reviewConversationPayload,
     isProcessingReport,
     adminReviewNote,
@@ -294,6 +307,7 @@ export function useSupportReports() {
     setIsBanCustomerChecked,
     reviewErrorMessage,
     openReviewModal,
+    openRejectModal,
     closeReviewModal,
     handleProcessReport,
     handleRejectReport,

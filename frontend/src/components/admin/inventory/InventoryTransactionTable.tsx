@@ -306,12 +306,13 @@ export function InventoryTransactionTable({
                       {/* Print Action */}
                       <td className="py-3 px-3.5 text-center whitespace-nowrap">
                         <button
+                          type="button"
                           onClick={() => onOpenPrintModal(tx)}
-                          className="inline-flex items-center gap-1.5 text-xs font-bold text-orange-600 hover:text-orange-700 bg-orange-50 hover:bg-orange-100 px-3 py-1.5 rounded-lg border border-orange-200/80 transition-colors shadow-2xs"
+                          className="inline-flex items-center justify-center p-2 text-orange-600 hover:text-orange-700 bg-orange-50 hover:bg-orange-100 rounded-lg border border-orange-200/80 transition-colors shadow-2xs cursor-pointer"
                           title="Xem & In Phiếu Kho"
+                          aria-label="Xem & In Phiếu Kho"
                         >
-                          <Printer className="w-3.5 h-3.5 text-orange-500" />
-                          <span>In Phiếu</span>
+                          <Printer className="w-4 h-4 text-orange-500" />
                         </button>
                       </td>
                     </tr>

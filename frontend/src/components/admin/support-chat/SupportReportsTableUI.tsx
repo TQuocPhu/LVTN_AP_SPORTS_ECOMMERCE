@@ -36,6 +36,7 @@ interface Props {
   onRefresh: () => void;
   onViewDetail: (report: SupportReport) => void;
   onOpenReview: (report: SupportReport) => void;
+  onOpenReject: (report: SupportReport) => void;
   onPreviewImage: (url: string) => void;
 }
 
@@ -67,6 +68,7 @@ export function SupportReportsTableUI({
   onRefresh,
   onViewDetail,
   onOpenReview,
+  onOpenReject,
   onPreviewImage,
 }: Props) {
   const renderStatusBadge = (report: SupportReport) => {
@@ -291,34 +293,45 @@ export function SupportReportsTableUI({
                     <td className="py-3.5 px-4 text-right whitespace-nowrap">
                       <div className="inline-flex items-center gap-1.5 justify-end">
                         {isAdmin && report.status === 'PENDING' && (
-                          <button
-                            type="button"
-                            onClick={() => onOpenReview(report)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-red-600 hover:bg-red-700 text-white transition-colors cursor-pointer shadow-2xs"
-                            title="Thẩm tra & phê duyệt / bác bỏ báo cáo này"
-                          >
-                            <ShieldAlert className="w-3.5 h-3.5" />
-                            <span>Duyệt</span>
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => onOpenReview(report)}
+                              className="p-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white transition-colors cursor-pointer shadow-2xs"
+                              title="Thẩm tra & Duyệt báo cáo vi phạm"
+                              aria-label="Thẩm tra & Duyệt báo cáo vi phạm"
+                            >
+                              <CheckCircle2 className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onOpenReject(report)}
+                              className="p-1.5 rounded-lg bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-700 border border-slate-200 hover:border-rose-300 transition-colors cursor-pointer"
+                              title="Không duyệt báo cáo (nhập lý do)"
+                              aria-label="Không duyệt báo cáo"
+                            >
+                              <XCircle className="w-4 h-4" />
+                            </button>
+                          </>
                         )}
 
                         <button
                           type="button"
                           onClick={() => onViewDetail(report)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors cursor-pointer"
+                          className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors cursor-pointer"
                           title="Xem chi tiết báo cáo"
+                          aria-label="Xem chi tiết báo cáo"
                         >
-                          <Eye className="w-3.5 h-3.5" />
-                          <span>Chi tiết</span>
+                          <Eye className="w-4 h-4" />
                         </button>
 
                         <Link
                           href={`/admin/support-chat?conversationId=${report.conversationId}`}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200 transition-colors"
+                          className="p-1.5 rounded-lg bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200 transition-colors inline-flex items-center justify-center"
                           title="Mở đoạn chat gốc của ca hỗ trợ"
+                          aria-label="Mở đoạn chat gốc"
                         >
-                          <MessageSquare className="w-3.5 h-3.5" />
-                          <span>Mở Chat</span>
+                          <MessageSquare className="w-4 h-4" />
                         </Link>
                       </div>
                     </td>

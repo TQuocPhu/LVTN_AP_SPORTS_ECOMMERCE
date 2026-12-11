@@ -46,6 +46,7 @@ export function SupportReportsContentUI() {
     previewImageUrl,
     setPreviewImageUrl,
     isReviewModalOpen,
+    reviewModalMode,
     reviewConversationPayload,
     isProcessingReport,
     adminReviewNote,
@@ -54,6 +55,7 @@ export function SupportReportsContentUI() {
     setIsBanCustomerChecked,
     reviewErrorMessage,
     openReviewModal,
+    openRejectModal,
     closeReviewModal,
     handleProcessReport,
     handleRejectReport,
@@ -179,6 +181,7 @@ export function SupportReportsContentUI() {
         onRefresh={refreshReports}
         onViewDetail={openDetailModal}
         onOpenReview={openReviewModal}
+        onOpenReject={openRejectModal}
         onPreviewImage={(url) => setPreviewImageUrl(url)}
       />
 
@@ -199,6 +202,7 @@ export function SupportReportsContentUI() {
         banCustomer={isBanCustomerChecked}
         adminNote={adminReviewNote}
         errorMessage={reviewErrorMessage}
+        mode={reviewModalMode}
         onBanCustomerChange={setIsBanCustomerChecked}
         onAdminNoteChange={setAdminReviewNote}
         onClose={closeReviewModal}
