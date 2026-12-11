@@ -84,8 +84,14 @@ export const AiSportsAdvisorModal: React.FC<AiSportsAdvisorModalProps> = ({
             return (
               <View style={[styles.bubbleContainer, isUser ? styles.bubbleUserContainer : styles.bubbleBotContainer]}>
                 <View style={[styles.bubble, isUser ? styles.bubbleUser : styles.bubbleBot]}>
-                  <Text style={[styles.bubbleText, isUser ? styles.textUser : styles.textBot]}>
-                    {item.text}
+                  <Text
+                    style={[
+                      styles.bubbleText,
+                      isUser ? styles.textUser : styles.textBot,
+                      item.isViolation && { fontStyle: 'italic', opacity: 0.9 },
+                    ]}
+                  >
+                    {item.isViolation ? `🛡️ ${item.text}` : item.text}
                   </Text>
                 </View>
               </View>

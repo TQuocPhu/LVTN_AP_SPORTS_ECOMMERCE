@@ -490,6 +490,26 @@ public class AiSportsAdvisorAndModerationTest {
             assertNotNull(response);
             assertTrue(response.getSuggestedProducts().isEmpty());
         }
+
+        @Test
+        @DisplayName("TC-AI-ADV-09: Tin nhắn người dùng vi phạm (lách chữ qua AI Lớp 2) -> Trả userMessageViolation=true và maskedUserMessage để UI che ngay")
+        void testAdvise_UserMessageViolation_ShouldReturnMaskedFlagImmediately() {
+            when(geminiRestClient.generateFastContent(argThat(sys -> sys != null && sys.contains("AI Content Safety Moderator")), anyString(), anyDouble(), anyInt()))
+                    .thenReturn("{\"isViolation\": true, \"category\": \"PROFANITY\", \"reason\": \"Xúc phạm thô tục\"}");
+
+            AiSportsAdvisorRequest request = AiSportsAdvisorRequest.builder()
+                    .question("Djt me shop lam an nhu cai dau buoi")
+                    .build();
+
+            AiSportsAdvisorResponse response = sportsAdvisorService.advise(request, sampleUser);
+
+            assertNotNull(response);
+            assertTrue(response.isUserMessageViolation());
+            assertEquals("[Tin nhắn đã bị ẩn do vi phạm chuẩn mực ngôn từ]", response.getMaskedUserMessage());
+            assertTrue(response.getReply().contains("vi phạm tiêu chuẩn cộng đồng"));
+            assertTrue(response.getSuggestedProducts().isEmpty());
+            verify(chatMessageRepository, times(2)).save(any(ChatMessage.class));
+        }
     }
 
     // =========================================================================

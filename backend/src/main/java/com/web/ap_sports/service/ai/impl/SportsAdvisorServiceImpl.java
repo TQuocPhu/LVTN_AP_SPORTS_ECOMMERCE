@@ -96,6 +96,8 @@ public class SportsAdvisorServiceImpl implements SportsAdvisorService {
             return AiSportsAdvisorResponse.builder()
                     .reply(warningReply)
                     .suggestedProducts(Collections.emptyList())
+                    .userMessageViolation(true)
+                    .maskedUserMessage(modResult.maskedContent())
                     .build();
         }
 

@@ -3,7 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { useSportsAdvisor } from '@/hooks/useSportsAdvisor';
-import { Bot, X, Send, Sparkles, ShoppingBag, ExternalLink, RefreshCw } from 'lucide-react';
+import { Bot, X, Send, Sparkles, ShoppingBag, ExternalLink, RefreshCw, ShieldAlert } from 'lucide-react';
 
 interface AiSportsAdvisorWidgetProps {
   activeProductSlug?: string;
@@ -77,12 +77,19 @@ export const AiSportsAdvisorWidget: React.FC<AiSportsAdvisorWidgetProps> = ({ ac
                       : 'bg-white text-slate-800 border border-slate-200 rounded-bl-none'
                   }`}
                 >
-                  <p className="whitespace-pre-wrap leading-relaxed">
-                    {msg.text}
-                    {msg.isStreaming && (
-                      <span className="inline-block w-1.5 h-3.5 bg-blue-600 animate-pulse ml-0.5 align-middle rounded-xs" />
-                    )}
-                  </p>
+                  {msg.sender === 'user' && msg.isViolation ? (
+                    <div className="flex items-center gap-1.5 italic text-white/95">
+                      <ShieldAlert className="w-3.5 h-3.5 shrink-0 text-amber-200" />
+                      <span>{msg.text}</span>
+                    </div>
+                  ) : (
+                    <p className="whitespace-pre-wrap leading-relaxed">
+                      {msg.text}
+                      {msg.isStreaming && (
+                        <span className="inline-block w-1.5 h-3.5 bg-blue-600 animate-pulse ml-0.5 align-middle rounded-xs" />
+                      )}
+                    </p>
+                  )}
                 </div>
 
                 {/* Render Thẻ Gợi Ý Sản Phẩm (Nếu AI có đính kèm) */}

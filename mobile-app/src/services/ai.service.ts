@@ -11,6 +11,8 @@ export interface SuggestedProductMobile {
 export interface AiSportsAdvisorResponseMobile {
   reply: string;
   suggestedProducts: SuggestedProductMobile[];
+  userMessageViolation?: boolean;
+  maskedUserMessage?: string;
 }
 
 export interface ChatMessageMobile {
@@ -19,6 +21,7 @@ export interface ChatMessageMobile {
   text: string;
   timestamp: string;
   suggestedProducts?: SuggestedProductMobile[];
+  isViolation?: boolean;
 }
 
 /**
@@ -61,6 +64,7 @@ export const aiService = {
       text: item.message,
       timestamp: item.createdAt,
       suggestedProducts: item.suggestedProducts || [],
+      isViolation: Boolean(item.isViolation),
     }));
   },
 };

@@ -20,6 +20,8 @@ export interface SuggestedProduct {
 export interface AiSportsAdvisorResponse {
   reply: string;
   suggestedProducts: SuggestedProduct[];
+  userMessageViolation?: boolean;
+  maskedUserMessage?: string;
 }
 
 export interface ChatMessageDto {

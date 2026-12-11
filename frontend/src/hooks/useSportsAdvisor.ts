@@ -9,6 +9,7 @@ export interface ChatMessageItem {
   timestamp: string;
   suggestedProducts?: SuggestedProduct[];
   isStreaming?: boolean;
+  isViolation?: boolean;
 }
 
 /**
@@ -73,6 +74,7 @@ export function useSportsAdvisor(activeProductSlug?: string) {
               text: m.message,
               timestamp: m.createdAt,
               suggestedProducts: m.suggestedProducts || [],
+              isViolation: Boolean(m.isViolation),
             }));
             setMessages(mapped);
           } else if (messages.length === 0) {
@@ -128,8 +130,9 @@ export function useSportsAdvisor(activeProductSlug?: string) {
       const text = (textToSend || inputValue).trim();
       if (!text || isLoading) return;
 
+      const userMsgId = 'user_' + Date.now();
       const userMsg: ChatMessageItem = {
-        id: 'user_' + Date.now(),
+        id: userMsgId,
         sender: 'user',
         text,
         timestamp: new Date().toISOString(),
@@ -145,6 +148,17 @@ export function useSportsAdvisor(activeProductSlug?: string) {
           activeProductSlug,
           guestToken,
         });
+
+        // Che ngay tin nhắn vi phạm trên giao diện mà không cần F5
+        if (res?.data?.userMessageViolation) {
+          const maskedText =
+            res.data.maskedUserMessage || '[Tin nhắn đã bị ẩn do vi phạm chuẩn mực ngôn từ]';
+          setMessages((prev) =>
+            prev.map((msg) =>
+              msg.id === userMsgId ? { ...msg, text: maskedText, isViolation: true } : msg
+            )
+          );
+        }
 
         const rawReply =
           res?.data?.reply ||

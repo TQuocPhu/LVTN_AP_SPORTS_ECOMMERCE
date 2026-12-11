@@ -63,8 +63,9 @@ export function useSportsAdvisorMobile(activeProductSlug?: string) {
       const text = (customText || inputValue).trim();
       if (!text || isLoading) return;
 
+      const userMsgId = 'user_' + Date.now();
       const userMsg: ChatMessageMobile = {
-        id: 'user_' + Date.now(),
+        id: userMsgId,
         sender: 'user',
         text,
         timestamp: new Date().toISOString(),
@@ -76,6 +77,17 @@ export function useSportsAdvisorMobile(activeProductSlug?: string) {
 
       try {
         const res = await aiService.askAdvisor(text, activeProductSlug, guestToken);
+
+        // Nếu tin nhắn bị gắn cờ vi phạm, che ngay lập tức trên bong bóng chat mà không cần tải lại
+        if (res?.userMessageViolation) {
+          const maskedText =
+            res.maskedUserMessage || '[Tin nhắn đã bị ẩn do vi phạm chuẩn mực ngôn từ]';
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === userMsgId ? { ...m, text: maskedText, isViolation: true } : m
+            )
+          );
+        }
         const botMsg: ChatMessageMobile = {
           id: 'bot_' + Date.now(),
           sender: 'bot',

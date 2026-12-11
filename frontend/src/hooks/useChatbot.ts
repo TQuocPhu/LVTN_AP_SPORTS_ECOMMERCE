@@ -12,6 +12,7 @@ export interface ChatMessage {
   timestamp: string;
   suggestedProducts?: SuggestedProduct[];
   isStreaming?: boolean;
+  isViolation?: boolean;
 }
 
 /**
@@ -97,6 +98,7 @@ export function useChatbot() {
               text: m.message,
               timestamp: 'Gần đây',
               suggestedProducts: m.suggestedProducts || [],
+              isViolation: Boolean(m.isViolation),
             }));
             setMessages(loaded);
           }
@@ -177,8 +179,9 @@ export function useChatbot() {
       const text = (textToSend || inputText).trim();
       if (!text || isTyping) return;
 
+      const userMsgId = `user-${Date.now()}`;
       const userMsg: ChatMessage = {
-        id: `user-${Date.now()}`,
+        id: userMsgId,
         sender: 'user',
         text,
         timestamp: 'Vừa xong',
@@ -194,6 +197,17 @@ export function useChatbot() {
           question: text,
           guestToken,
         });
+
+        // Nếu tin nhắn bị gắn cờ vi phạm chuẩn mực cộng đồng: che ngay bong bóng chat của khách mà không cần F5
+        if (res?.data?.userMessageViolation) {
+          const maskedText =
+            res.data.maskedUserMessage || '[Tin nhắn đã bị ẩn do vi phạm chuẩn mực ngôn từ]';
+          setMessages((prev) =>
+            prev.map((msg) =>
+              msg.id === userMsgId ? { ...msg, text: maskedText, isViolation: true } : msg
+            )
+          );
+        }
 
         const rawReply =
           res?.data?.reply ||

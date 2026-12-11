@@ -13,6 +13,7 @@ import {
   CheckCircle2,
   ChevronUp,
   Headphones,
+  ShieldAlert,
 } from 'lucide-react';
 import { useChatbot, QUICK_PROMPTS } from '@/hooks/useChatbot';
 import LiveSupportTabUI from './LiveSupportTabUI';
@@ -171,12 +172,19 @@ export default function ChatbotWidgetUI() {
                         : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700/80 text-slate-800 dark:text-slate-100 rounded-bl-none'
                     }`}
                   >
-                    <p className="whitespace-pre-wrap leading-relaxed">
-                      {msg.text}
-                      {msg.isStreaming && (
-                        <span className="inline-block w-1.5 h-3.5 bg-orange-500 animate-pulse ml-0.5 align-middle rounded-xs" />
-                      )}
-                    </p>
+                    {isUser && msg.isViolation ? (
+                      <div className="flex items-center gap-1.5 italic text-white/95">
+                        <ShieldAlert className="w-3.5 h-3.5 shrink-0 text-amber-200" />
+                        <span>{msg.text}</span>
+                      </div>
+                    ) : (
+                      <p className="whitespace-pre-wrap leading-relaxed">
+                        {msg.text}
+                        {msg.isStreaming && (
+                          <span className="inline-block w-1.5 h-3.5 bg-orange-500 animate-pulse ml-0.5 align-middle rounded-xs" />
+                        )}
+                      </p>
+                    )}
 
                     {/* Thẻ gợi ý sản phẩm từ AI */}
                     {!isUser && msg.suggestedProducts && msg.suggestedProducts.length > 0 && (
