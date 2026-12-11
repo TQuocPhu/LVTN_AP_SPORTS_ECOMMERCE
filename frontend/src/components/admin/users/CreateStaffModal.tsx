@@ -80,7 +80,7 @@ export const CreateStaffModal: React.FC<CreateStaffModalProps> = ({
                 Tạo mới tài khoản nhân viên
               </h3>
               <p className="text-xs text-slate-500 mt-0.5">
-                Khởi tạo tài khoản Nhân viên bán hàng hoặc Quản lý kho
+                Khởi tạo tài khoản Nhân viên hoặc Quản lý kho
               </p>
             </div>
           </div>
@@ -173,7 +173,7 @@ export const CreateStaffModal: React.FC<CreateStaffModalProps> = ({
               onChange={(e) => setFormData({ ...formData, role: e.target.value })}
               className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 font-medium focus:outline-none focus:ring-2 focus:ring-amber-500 cursor-pointer"
             >
-              <option value="STAFF">Nhân viên bán hàng</option>
+              <option value="STAFF">Nhân viên</option>
               <option value="WAREHOUSE_MANAGER">Quản lý kho</option>
             </select>
           </div>

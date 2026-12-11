@@ -140,7 +140,7 @@ public class DataInitializer implements CommandLineRunner {
         Role ghnShipperRole = roleRepository.findByName(UserRole.GHN_SHIPPER.name()).orElseThrow();
 
         getOrCreateUser("admin@example.com", "Admin@123", "Quản Trị Viên", adminRole);
-        getOrCreateUser("staff@example.com", "Staff@123", "Nhân Viên Bán Hàng", staffRole);
+        getOrCreateUser("staff@example.com", "Staff@123", "Nhân Viên", staffRole);
         getOrCreateUser("warehouse@example.com", "Warehouse@123", "Quản Lý Kho", warehouseRole);
         getOrCreateUser("customer@example.com", "Customer@123", "Khách Hàng Mẫu", customerRole);
         getOrCreateUser("station1@ghn.vn", "Station@123", "Quản lý Bưu Cục Port 1 (GHN)", ghnStationRole);

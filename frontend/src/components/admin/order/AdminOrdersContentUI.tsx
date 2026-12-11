@@ -71,7 +71,7 @@ export const AdminOrdersContentUI: React.FC = () => {
         <div>
           <h2 className="text-xl font-black text-slate-900">Quyền Truy Cập Bị Từ Chối</h2>
           <p className="text-slate-500 text-sm mt-1">
-            Trang Quản lý Đơn Hàng chỉ dành cho Quản trị viên hệ thống (ADMIN) và Nhân viên bán hàng (STAFF).
+            Trang Quản lý Đơn Hàng chỉ dành cho Quản trị viên hệ thống (ADMIN) và Nhân viên (STAFF).
             Tài khoản vai trò <span className="font-bold text-slate-800">{user.roleName}</span> không có quyền truy cập tính năng này.
           </p>
         </div>

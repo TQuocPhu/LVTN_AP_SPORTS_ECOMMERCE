@@ -103,7 +103,7 @@ public class WarehouseFulfillmentServiceImpl implements WarehouseFulfillmentServ
 
         String staffRole = staff.getRole() != null ? staff.getRole().getName() : "";
         if ("STAFF".equals(staffRole)) {
-            throw new AppException("Nhân viên bán hàng (STAFF) không có quyền thực hiện kiểm đếm và đóng gói xuất kho. Nghiệp vụ này chỉ dành cho Thủ kho và Quản trị viên!", HttpStatus.FORBIDDEN);
+            throw new AppException("Nhân viên (STAFF) không có quyền thực hiện kiểm đếm và đóng gói xuất kho. Nghiệp vụ này chỉ dành cho Thủ kho và Quản trị viên!", HttpStatus.FORBIDDEN);
         }
 
         Order order = orderRepository.findById(orderId)
@@ -267,7 +267,7 @@ public class WarehouseFulfillmentServiceImpl implements WarehouseFulfillmentServ
         String staffRole = staff.getRole() != null ? staff.getRole().getName() : "";
         if ("STAFF".equalsIgnoreCase(staffRole)) {
             throw new AppException(
-                    "Nhân viên bán hàng (STAFF) không có quyền kiểm hàng hoàn và nhập lại tồn kho. Nghiệp vụ này chỉ dành cho Thủ kho và Quản trị viên!",
+                    "Nhân viên (STAFF) không có quyền kiểm hàng hoàn và nhập lại tồn kho. Nghiệp vụ này chỉ dành cho Thủ kho và Quản trị viên!",
                     HttpStatus.FORBIDDEN
             );
         }

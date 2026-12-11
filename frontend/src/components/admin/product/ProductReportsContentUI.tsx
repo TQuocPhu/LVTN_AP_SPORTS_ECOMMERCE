@@ -51,7 +51,7 @@ export function ProductReportsContentUI() {
         <div>
           <h2 className="text-xl font-black text-slate-900">Quyền Truy Cập Bị Từ Chối</h2>
           <p className="text-slate-500 text-sm mt-1">
-            Trang Thống Kê Sản Phẩm chỉ dành cho Quản trị viên (ADMIN) và Nhân viên bán hàng (STAFF).
+            Trang Thống Kê Sản Phẩm chỉ dành cho Quản trị viên (ADMIN) và Nhân viên (STAFF).
             Tài khoản vai trò <span className="font-bold text-slate-800">{user?.roleName}</span> không có quyền xem mục này.
           </p>
         </div>

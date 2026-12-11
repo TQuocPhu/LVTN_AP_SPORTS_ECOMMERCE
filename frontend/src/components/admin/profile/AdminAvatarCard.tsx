@@ -33,7 +33,7 @@ export default function AdminAvatarCard({
       case 'ADMIN':
         return 'Quản Trị Viên';
       case 'STAFF':
-        return 'Nhân Viên Bán Hàng';
+        return 'Nhân Viên';
       case 'WAREHOUSE_MANAGER':
         return 'Quản Lý Kho';
       default:

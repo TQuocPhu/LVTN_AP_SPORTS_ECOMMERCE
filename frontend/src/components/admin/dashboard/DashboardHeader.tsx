@@ -48,7 +48,7 @@ export function DashboardHeader({
       return (
         <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-200">
           <UserCheck className="w-3.5 h-3.5 text-amber-600" />
-          NHÂN VIÊN BÁN HÀNG & CSKH
+          NHÂN VIÊN & CSKH
         </span>
       );
     }

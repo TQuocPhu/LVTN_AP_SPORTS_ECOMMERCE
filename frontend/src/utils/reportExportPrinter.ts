@@ -1351,7 +1351,7 @@ export function printStaffPersonalReportDocument(params: StaffPersonalExportPara
       <table class="signature-table">
         <tr>
           <td class="sig-col">
-            <div style="font-weight: bold; text-transform: uppercase;">Nhân Viên Bán Hàng</div>
+            <div style="font-weight: bold; text-transform: uppercase;">Nhân Viên</div>
             <div style="font-size: 9.5px; color: #94a3b8;">(Ký & ghi rõ họ tên)</div>
             <div style="height: 50px;"></div>
             <div style="font-weight: bold;">${staffName}</div>
