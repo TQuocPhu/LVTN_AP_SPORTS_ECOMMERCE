@@ -2,7 +2,7 @@
  * Type & Dữ liệu Bảng Hướng Dẫn Kích Thước Thể Thao (Dynamic Category-Aware Size Guide)
  */
 
-export type SizeGuideCategoryType = 'shoes' | 'apparel' | 'football' | 'gloves' | 'none';
+export type SizeGuideCategoryType = 'shoes' | 'apparel' | 'football' | 'gloves' | 'boxing' | 'racket' | 'none';
 
 export interface ShoeSizeRow {
   eu: string;
@@ -33,6 +33,29 @@ export interface GloveSizeRow {
   palmLengthCm: string;
   palmWidthCm: string;
   recommendedHand: string;
+}
+
+export interface BoxingOzSizeRow {
+  ozSize: string;
+  equivalentLetter: string;
+  bodyWeightKg: string;
+  handCircumferenceCm: string;
+  usagePurpose: string;
+}
+
+export interface BoxingLetterSizeRow {
+  letterSize: string;
+  equivalentOz: string;
+  handWidthCm: string;
+  handLengthCm: string;
+  recommendedUser: string;
+}
+
+export interface RacketWeightSizeRow {
+  specCode: string;
+  weightGrams: string;
+  wristStrength: string;
+  playStyle: string;
 }
 
 // Bảng dữ liệu Giày Đá Bóng chuẩn Quốc Tế
@@ -70,4 +93,83 @@ export const GLOVE_SIZE_DATA: GloveSizeRow[] = [
   { size: 'Size 8', palmLengthCm: '18.0 - 19.0 cm', palmWidthCm: '8.0 - 8.5 cm', recommendedHand: 'Bàn tay vừa (Phổ biến)' },
   { size: 'Size 9', palmLengthCm: '19.0 - 20.0 cm', palmWidthCm: '8.5 - 9.0 cm', recommendedHand: 'Bàn tay lớn' },
   { size: 'Size 10', palmLengthCm: '20.0 - 21.5 cm', palmWidthCm: '9.0 - 10.0 cm', recommendedHand: 'Bàn tay rất lớn' },
+];
+
+// Bảng dữ liệu Găng Tay Boxing / Võ Thuật theo Trọng Lượng (oz)
+export const BOXING_OZ_SIZE_DATA: BoxingOzSizeRow[] = [
+  {
+    ozSize: '8oz',
+    equivalentLetter: 'Size S',
+    bodyWeightKg: 'Dưới 55 kg',
+    handCircumferenceCm: '17.0 - 19.0 cm',
+    usagePurpose: 'Tay nhỏ, nữ, thiếu niên hoặc đánh tốc độ / thi đấu nhẹ',
+  },
+  {
+    ozSize: '10oz',
+    equivalentLetter: 'Size M',
+    bodyWeightKg: '55 - 70 kg',
+    handCircumferenceCm: '19.0 - 21.0 cm',
+    usagePurpose: 'Tập kỹ thuật, đấm bao cát & đích đấm (Phổ biến nhất)',
+  },
+  {
+    ozSize: '12oz',
+    equivalentLetter: 'Size L / XL',
+    bodyWeightKg: 'Trên 70 kg (70 - 85+ kg)',
+    handCircumferenceCm: '21.0 - 23.5 cm',
+    usagePurpose: 'Sparring đối kháng, tập lực mạnh & bảo vệ khớp cổ tay tối đa',
+  },
+];
+
+// Bảng dữ liệu Găng Tay Boxing / MMA / Karate theo Size Chữ (S, M, L, XL)
+export const BOXING_LETTER_SIZE_DATA: BoxingLetterSizeRow[] = [
+  {
+    letterSize: 'S',
+    equivalentOz: 'Tương đương 8oz',
+    handWidthCm: '7.5 - 8.2 cm',
+    handLengthCm: '16.5 - 17.8 cm',
+    recommendedUser: 'Nữ / Thiếu niên / Bàn tay nhỏ gọn',
+  },
+  {
+    letterSize: 'M',
+    equivalentOz: 'Tương đương 10oz',
+    handWidthCm: '8.3 - 9.0 cm',
+    handLengthCm: '17.9 - 19.0 cm',
+    recommendedUser: 'Nam & Nữ bàn tay vừa (Size phổ thông)',
+  },
+  {
+    letterSize: 'L',
+    equivalentOz: 'Tương đương 10oz - 12oz',
+    handWidthCm: '9.1 - 9.8 cm',
+    handLengthCm: '19.1 - 20.3 cm',
+    recommendedUser: 'Nam bàn tay lớn / Có quấn băng đa dày',
+  },
+  {
+    letterSize: 'XL',
+    equivalentOz: 'Tương đương 12oz - 14oz',
+    handWidthCm: '9.9 - 10.8 cm',
+    handLengthCm: '20.4 - 22.0 cm',
+    recommendedUser: 'Nam bàn tay rất lớn / Tập đối kháng nặng',
+  },
+];
+
+// Bảng dữ liệu Thông Số Trọng Lượng Vợt Cầu Lông (3U, 4U, 5U)
+export const RACKET_WEIGHT_SIZE_DATA: RacketWeightSizeRow[] = [
+  {
+    specCode: '3U',
+    weightGrams: '85 - 89g',
+    wristStrength: 'Khỏe / Bán chuyên - Chuyên nghiệp',
+    playStyle: 'Thiên công, đập cầu uy lực & đầm tay (cần lực cổ tay tốt)',
+  },
+  {
+    specCode: '4U',
+    weightGrams: '80 - 84g',
+    wristStrength: 'Trung bình - Khá (Phổ biến nhất)',
+    playStyle: 'Công thủ toàn diện, cân bằng giữa tấn công và xoay trở nhanh',
+  },
+  {
+    specCode: '5U',
+    weightGrams: '75 - 79g',
+    wristStrength: 'Yếu / Người mới tập / Nữ',
+    playStyle: 'Siêu nhẹ, linh hoạt, bắt lưới & phản tạt nhanh không mỏi tay',
+  },
 ];

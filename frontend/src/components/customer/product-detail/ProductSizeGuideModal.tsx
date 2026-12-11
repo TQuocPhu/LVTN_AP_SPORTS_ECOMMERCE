@@ -11,6 +11,8 @@ import {
   Sparkles,
   Info,
   CheckCircle,
+  Hand,
+  Zap,
 } from 'lucide-react';
 import {
   SizeGuideCategoryType,
@@ -18,6 +20,9 @@ import {
   APPAREL_SIZE_DATA,
   FOOTBALL_SIZE_DATA,
   GLOVE_SIZE_DATA,
+  BOXING_OZ_SIZE_DATA,
+  BOXING_LETTER_SIZE_DATA,
+  RACKET_WEIGHT_SIZE_DATA,
 } from '@/types/size-guide';
 
 interface ProductSizeGuideModalProps {
@@ -137,6 +142,32 @@ export function ProductSizeGuideModal({
             >
               <ShieldAlert className="w-4 h-4" />
               <span>Găng Tay GK (Size 7 - 10)</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onSelectCategory('boxing')}
+              className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${
+                activeCategory === 'boxing'
+                  ? 'bg-orange-500 text-white shadow-lg shadow-orange-500/30'
+                  : 'bg-white/10 text-slate-300 hover:bg-white/20'
+              }`}
+            >
+              <Hand className="w-4 h-4" />
+              <span>Găng Boxing (oz &amp; S - XL)</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onSelectCategory('racket')}
+              className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${
+                activeCategory === 'racket'
+                  ? 'bg-orange-500 text-white shadow-lg shadow-orange-500/30'
+                  : 'bg-white/10 text-slate-300 hover:bg-white/20'
+              }`}
+            >
+              <Zap className="w-4 h-4" />
+              <span>Vợt Cầu Lông (3U - 5U)</span>
             </button>
           </div>
         </div>
@@ -410,6 +441,140 @@ export function ProductSizeGuideModal({
                     ))}
                   </tbody>
                 </table>
+              </div>
+            </div>
+          )}
+
+          {/* ========================================================================= */}
+          {/* TAB 5: GĂNG TAY BOXING / VÕ THUẬT (OZ & S-XL) */}
+          {/* ========================================================================= */}
+          {activeCategory === 'boxing' && (
+            <div className="space-y-6">
+              {/* Bảng 1: Chuẩn Trọng Lượng oz */}
+              <div className="space-y-2">
+                <h4 className="text-xs font-black uppercase tracking-wider text-slate-900 dark:text-white">
+                  1. Chọn Size Theo Trọng Lượng Đệm (8oz, 10oz, 12oz)
+                </h4>
+                <div className="border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-white font-extrabold uppercase tracking-wider border-b border-slate-200 dark:border-slate-800">
+                      <tr>
+                        <th className="p-3">Size (oz)</th>
+                        <th className="p-3">Quy Đổi Tương Đương</th>
+                        <th className="p-3">Cân Nặng Người Tập</th>
+                        <th className="p-3">Chu Vi Lòng Bàn Tay</th>
+                        <th className="p-3">Mục Đích Sử Dụng</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                      {BOXING_OZ_SIZE_DATA.map((row, idx) => (
+                        <tr
+                          key={idx}
+                          className={
+                            idx % 2 === 0
+                              ? 'bg-slate-50/60 dark:bg-slate-950/60 text-slate-700 dark:text-slate-300'
+                              : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300'
+                          }
+                        >
+                          <td className="p-3 font-extrabold text-orange-600 dark:text-orange-400 text-sm">{row.ozSize}</td>
+                          <td className="p-3 font-bold text-slate-800 dark:text-slate-200">{row.equivalentLetter}</td>
+                          <td className="p-3 font-mono font-semibold">{row.bodyWeightKg}</td>
+                          <td className="p-3 font-mono">{row.handCircumferenceCm}</td>
+                          <td className="p-3 font-medium">{row.usagePurpose}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* Bảng 2: Chuẩn Size Chữ S, M, L, XL */}
+              <div className="space-y-2">
+                <h4 className="text-xs font-black uppercase tracking-wider text-slate-900 dark:text-white">
+                  2. Chọn Size Chữ (S, M, L, XL) Theo Kích Thước Bàn Tay
+                </h4>
+                <div className="border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-white font-extrabold uppercase tracking-wider border-b border-slate-200 dark:border-slate-800">
+                      <tr>
+                        <th className="p-3">Size Chữ</th>
+                        <th className="p-3">Quy Đổi (oz)</th>
+                        <th className="p-3">Bề Rộng Bàn Tay</th>
+                        <th className="p-3">Chiều Dài Bàn Tay</th>
+                        <th className="p-3">Đối Tượng Phù Hợp</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                      {BOXING_LETTER_SIZE_DATA.map((row, idx) => (
+                        <tr
+                          key={idx}
+                          className={
+                            idx % 2 === 0
+                              ? 'bg-slate-50/60 dark:bg-slate-950/60 text-slate-700 dark:text-slate-300'
+                              : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300'
+                          }
+                        >
+                          <td className="p-3 font-extrabold text-orange-600 dark:text-orange-400 text-sm">{row.letterSize}</td>
+                          <td className="p-3 font-bold text-slate-800 dark:text-slate-200">{row.equivalentOz}</td>
+                          <td className="p-3 font-mono">{row.handWidthCm}</td>
+                          <td className="p-3 font-mono">{row.handLengthCm}</td>
+                          <td className="p-3 font-medium">{row.recommendedUser}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div className="p-4 rounded-2xl bg-sky-50 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800/60 flex items-start gap-3">
+                <Info className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0 mt-0.5" />
+                <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                  <strong>Mẹo chọn găng Boxing:</strong> Nếu bạn có sử dụng băng quấn tay (hand wraps) bên trong hoặc nằm ở ranh giới giữa hai mức cân nặng/chu vi tay, hãy ưu tiên tăng lên 1 cỡ (ví dụ từ 10oz lên 12oz hoặc từ M lên L) để nắm đấm thoải mái và bảo vệ khớp tốt nhất.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* ========================================================================= */}
+          {/* TAB 6: VỢT CẦU LÔNG (3U, 4U, 5U) */}
+          {/* ========================================================================= */}
+          {activeCategory === 'racket' && (
+            <div className="space-y-6">
+              <div className="border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-white font-extrabold uppercase tracking-wider border-b border-slate-200 dark:border-slate-800">
+                    <tr>
+                      <th className="p-3">Thông Số Trọng Lượng</th>
+                      <th className="p-3">Khối Lượng Khung (Chưa Đan Cước)</th>
+                      <th className="p-3">Yêu Cầu Lực Cổ Tay</th>
+                      <th className="p-3">Lối Chơi &amp; Khuyến Nghị</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {RACKET_WEIGHT_SIZE_DATA.map((row, idx) => (
+                      <tr
+                        key={idx}
+                        className={
+                          idx % 2 === 0
+                            ? 'bg-slate-50/60 dark:bg-slate-950/60 text-slate-700 dark:text-slate-300'
+                            : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300'
+                        }
+                      >
+                        <td className="p-3 font-extrabold text-orange-600 dark:text-orange-400 text-sm">{row.specCode}</td>
+                        <td className="p-3 font-mono font-bold">{row.weightGrams}</td>
+                        <td className="p-3 font-bold text-slate-800 dark:text-slate-200">{row.wristStrength}</td>
+                        <td className="p-3 font-medium">{row.playStyle}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="p-4 rounded-2xl bg-sky-50 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800/60 flex items-start gap-3">
+                <Info className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0 mt-0.5" />
+                <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                  <strong>Lưu ý thông số chữ U trên vợt cầu lông:</strong> Số đứng trước chữ U càng lớn thì vợt càng nhẹ (5U nhẹ hơn 4U, 4U nhẹ hơn 3U). Người mới tập hoặc đánh phong trào nên ưu tiên <strong>4U</strong> (công thủ cân bằng) hoặc <strong>5U</strong> (nhẹ cổ tay, phản tạt nhanh).
+                </p>
               </div>
             </div>
           )}

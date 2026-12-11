@@ -36,7 +36,24 @@ export function useSizeGuideModal({
       return 'shoes';
     }
 
-    // 1.2 Nhận diện Găng tay thủ môn
+    // 1.2 Nhận diện Găng tay Boxing / Võ thuật (dạng 8oz-12oz hoặc S/M/L/XL)
+    if (
+      textToMatch.includes('boxing') ||
+      textToMatch.includes('đấm bốc') ||
+      textToMatch.includes('muay') ||
+      textToMatch.includes('mma') ||
+      ((textToMatch.includes('găng') || textToMatch.includes('glove')) &&
+        (textToMatch.includes('karate') || textToMatch.includes('tập võ') || textToMatch.includes('võ')))
+    ) {
+      return 'boxing';
+    }
+
+    // 1.3 Nhận diện Vợt Cầu Lông / Thể thao (3U, 4U, 5U)
+    if (textToMatch.includes('vợt') || textToMatch.includes('racket')) {
+      return 'racket';
+    }
+
+    // 1.4 Nhận diện Găng tay thủ môn
     if (textToMatch.includes('găng') || textToMatch.includes('glove')) {
       return 'gloves';
     }
@@ -67,6 +84,16 @@ export function useSizeGuideModal({
 
     // 1.5 Kiểm tra theo danh sách kích thước hiện có của sản phẩm
     if (availableSizes && availableSizes.length > 0) {
+      const hasBoxingOzSize = availableSizes.some((s) =>
+        /^\s*(6|8|10|12|14|16)\s*oz\s*$/i.test(s)
+      );
+      if (hasBoxingOzSize) return 'boxing';
+
+      const hasRacketWeightSize = availableSizes.some((s) =>
+        /^\s*(2|3|4|5)\s*u\s*$/i.test(s)
+      );
+      if (hasRacketWeightSize) return 'racket';
+
       const hasNumericShoeSize = availableSizes.some((s) => {
         const num = parseFloat(s);
         return !isNaN(num) && num >= 36 && num <= 46;

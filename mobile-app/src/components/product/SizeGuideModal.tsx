@@ -73,6 +73,53 @@ export const SizeGuideModal: React.FC<SizeGuideModalProps> = ({ visible, onClose
               ))}
             </View>
 
+            {/* Găng tay Boxing (oz & S, M, L, XL) */}
+            <Text style={[styles.tableTitle, { marginTop: Spacing.md }]}>
+              🥊 Bảng Size Găng Tay Boxing (8oz - 12oz &amp; S - XL)
+            </Text>
+            <View style={styles.table}>
+              <View style={[styles.tableRow, styles.tableHeaderRow]}>
+                <Text style={[styles.col, styles.headerCol]}>Size (oz / Chữ)</Text>
+                <Text style={[styles.col, styles.headerCol]}>Cân nặng / Rộng tay</Text>
+                <Text style={[styles.col, styles.headerCol]}>Phù hợp</Text>
+              </View>
+              {[
+                { spec: '8oz / S', measure: '< 55kg · Rộng 7.5-8.2cm', fit: 'Nữ / Tay nhỏ / Tốc độ' },
+                { spec: '10oz / M', measure: '55-70kg · Rộng 8.3-9.0cm', fit: 'Phổ biến · Bao cát' },
+                { spec: '12oz / L', measure: '70-82kg · Rộng 9.1-9.8cm', fit: 'Sparring · Quấn băng tay' },
+                { spec: '12oz+ / XL', measure: '> 82kg · Rộng 9.9-10.8cm', fit: 'Tay rất lớn · Tập nặng' },
+              ].map((row, i) => (
+                <View key={i} style={[styles.tableRow, i % 2 === 1 && styles.tableRowAlt]}>
+                  <Text style={[styles.col, styles.boldCol]}>{row.spec}</Text>
+                  <Text style={styles.col}>{row.measure}</Text>
+                  <Text style={styles.col}>{row.fit}</Text>
+                </View>
+              ))}
+            </View>
+
+            {/* Vợt cầu lông (3U, 4U, 5U) */}
+            <Text style={[styles.tableTitle, { marginTop: Spacing.md }]}>
+              🏸 Bảng Trọng Lượng Vợt Cầu Lông (3U, 4U, 5U)
+            </Text>
+            <View style={styles.table}>
+              <View style={[styles.tableRow, styles.tableHeaderRow]}>
+                <Text style={[styles.col, styles.headerCol]}>Thông số</Text>
+                <Text style={[styles.col, styles.headerCol]}>Khối lượng</Text>
+                <Text style={[styles.col, styles.headerCol]}>Lực tay &amp; Lối chơi</Text>
+              </View>
+              {[
+                { u: '3U', wt: '85 - 89g', style: 'Tay khỏe · Thiên công mạnh' },
+                { u: '4U', wt: '80 - 84g', style: 'Trung bình · Công thủ toàn diện' },
+                { u: '5U', wt: '75 - 79g', style: 'Mới tập / Nữ · Nhẹ, phản tạt nhanh' },
+              ].map((row, i) => (
+                <View key={i} style={[styles.tableRow, i % 2 === 1 && styles.tableRowAlt]}>
+                  <Text style={[styles.col, styles.boldCol]}>{row.u}</Text>
+                  <Text style={styles.col}>{row.wt}</Text>
+                  <Text style={styles.col}>{row.style}</Text>
+                </View>
+              ))}
+            </View>
+
             <View style={styles.tipBox}>
               <Ionicons name="bulb-outline" size={18} color="#0284c7" />
               <Text style={styles.tipText}>
