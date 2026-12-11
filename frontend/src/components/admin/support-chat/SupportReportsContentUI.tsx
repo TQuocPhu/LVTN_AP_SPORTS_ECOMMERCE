@@ -84,28 +84,28 @@ export function SupportReportsContentUI() {
 
   const statCards = [
     {
-      label: 'Tổng báo cáo',
+      label: isAdmin ? 'Tổng báo cáo' : 'Báo cáo đã gửi',
       value: summary.total,
       icon: FileText,
       boxClass: 'bg-slate-50 border-slate-200 text-slate-800',
       iconClass: 'text-slate-600 bg-white border-slate-200',
     },
     {
-      label: 'Chờ Admin duyệt',
+      label: isAdmin ? 'Cần thẩm tra' : 'Chờ Admin duyệt',
       value: summary.pending,
       icon: Clock,
       boxClass: 'bg-amber-50/70 border-amber-200 text-amber-900',
       iconClass: 'text-amber-600 bg-white border-amber-200',
     },
     {
-      label: 'Đã phê duyệt',
+      label: isAdmin ? 'Đã phê duyệt' : 'Admin đã duyệt',
       value: summary.processed,
       icon: CheckCircle2,
       boxClass: 'bg-emerald-50/70 border-emerald-200 text-emerald-900',
       iconClass: 'text-emerald-600 bg-white border-emerald-200',
     },
     {
-      label: 'Đã bác bỏ',
+      label: isAdmin ? 'Không duyệt' : 'Admin không duyệt',
       value: summary.rejected,
       icon: XCircle,
       boxClass: 'bg-slate-50 border-slate-200 text-slate-700',

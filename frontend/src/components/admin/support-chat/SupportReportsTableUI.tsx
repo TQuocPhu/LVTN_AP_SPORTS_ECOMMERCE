@@ -40,11 +40,18 @@ interface Props {
   onPreviewImage: (url: string) => void;
 }
 
-const STATUS_TABS: { key: SupportReportStatusFilter; label: string }[] = [
+const ADMIN_STATUS_TABS: { key: SupportReportStatusFilter; label: string }[] = [
   { key: 'ALL', label: 'Tất cả' },
-  { key: 'PENDING', label: 'Chờ duyệt' },
+  { key: 'PENDING', label: 'Chờ thẩm tra' },
   { key: 'PROCESSED', label: 'Đã phê duyệt' },
-  { key: 'REJECTED', label: 'Đã bác bỏ' },
+  { key: 'REJECTED', label: 'Không duyệt' },
+];
+
+const STAFF_STATUS_TABS: { key: SupportReportStatusFilter; label: string }[] = [
+  { key: 'ALL', label: 'Tất cả' },
+  { key: 'PENDING', label: 'Chờ Admin duyệt' },
+  { key: 'PROCESSED', label: 'Đã phê duyệt' },
+  { key: 'REJECTED', label: 'Admin không duyệt' },
 ];
 
 /**
@@ -76,7 +83,7 @@ export function SupportReportsTableUI({
       return (
         <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
           <Clock className="w-3 h-3 text-amber-600" />
-          <span>Chờ Admin duyệt</span>
+          <span>{isAdmin ? 'Chờ thẩm tra' : 'Chờ Admin duyệt'}</span>
         </span>
       );
     }
@@ -98,7 +105,7 @@ export function SupportReportsTableUI({
     return (
       <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
         <XCircle className="w-3 h-3 text-slate-500" />
-        <span>Đã bác bỏ</span>
+        <span>Không duyệt</span>
       </span>
     );
   };
@@ -109,7 +116,7 @@ export function SupportReportsTableUI({
       <div className="p-4 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-slate-50/60">
         {/* Tabs trạng thái */}
         <div className="flex flex-wrap items-center gap-1.5">
-          {STATUS_TABS.map((tab) => {
+          {(isAdmin ? ADMIN_STATUS_TABS : STAFF_STATUS_TABS).map((tab) => {
             const active = statusFilter === tab.key;
             return (
               <button
@@ -175,11 +182,15 @@ export function SupportReportsTableUI({
           <thead>
             <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
               <th className="py-3 px-4">Mã / Ca Chat</th>
-              <th className="py-3 px-4">Khách Hàng Bị Báo Cáo</th>
+              <th className="py-3 px-4">
+                {isAdmin ? 'Khách Hàng Bị Báo Cáo' : 'Khách Hàng Đã Báo Cáo'}
+              </th>
               {isAdmin && <th className="py-3 px-4">Nhân Viên Gửi</th>}
               <th className="py-3 px-4">Lý Do & Bằng Chứng</th>
               <th className="py-3 px-4">Trạng Thái</th>
-              <th className="py-3 px-4">Phản Hồi Của Admin</th>
+              <th className="py-3 px-4">
+                {isAdmin ? 'Quyết Định / Ghi Chú' : 'Phản Hồi Của Admin'}
+              </th>
               <th className="py-3 px-4 text-right">Thao Tác</th>
             </tr>
           </thead>
@@ -270,21 +281,40 @@ export function SupportReportsTableUI({
 
                     <td className="py-3.5 px-4 max-w-[230px]">
                       {report.status === 'PENDING' ? (
-                        <span className="text-[11px] text-slate-400 italic">
-                          Đang chờ Quản trị viên thẩm tra...
+                        <span
+                          className={`text-[11px] italic ${
+                            isAdmin ? 'text-amber-600 font-medium' : 'text-slate-400'
+                          }`}
+                        >
+                          {isAdmin
+                            ? 'Chưa xử lý (Cần thẩm tra)'
+                            : 'Đang chờ Quản trị viên thẩm tra...'}
                         </span>
                       ) : (
                         <div className="space-y-1">
                           <p className="text-[11px] text-slate-700 line-clamp-2">
                             {report.adminNote || 'Không có ghi chú thêm'}
                           </p>
-                          {(report.processedByAdminName || report.resolvedByAdminName) && (
-                            <p className="text-[10px] text-slate-500">
-                              Bởi:{' '}
-                              <span className="font-semibold text-slate-700">
-                                {report.processedByAdminName || report.resolvedByAdminName}
-                              </span>
-                            </p>
+                          {isAdmin ? (
+                            (report.processedAt || report.resolvedAt) && (
+                              <p className="text-[10px] text-slate-500">
+                                Xử lý lúc:{' '}
+                                <span className="font-semibold text-slate-700">
+                                  {new Date(
+                                    (report.processedAt || report.resolvedAt) as string
+                                  ).toLocaleString('vi-VN')}
+                                </span>
+                              </p>
+                            )
+                          ) : (
+                            (report.processedByAdminName || report.resolvedByAdminName) && (
+                              <p className="text-[10px] text-slate-500">
+                                Người duyệt:{' '}
+                                <span className="font-semibold text-slate-700">
+                                  {report.processedByAdminName || report.resolvedByAdminName}
+                                </span>
+                              </p>
+                            )
                           )}
                         </div>
                       )}

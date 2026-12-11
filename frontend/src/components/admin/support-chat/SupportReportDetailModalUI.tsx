@@ -78,7 +78,7 @@ export function SupportReportDetailModalUI({
             <span className="font-semibold text-slate-600">Trạng thái báo cáo:</span>
             {report.status === 'PENDING' ? (
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
-                <Clock className="w-3.5 h-3.5" /> Chờ Quản trị viên duyệt
+                <Clock className="w-3.5 h-3.5" /> {isAdmin ? 'Chờ thẩm tra' : 'Chờ Quản trị viên duyệt'}
               </span>
             ) : report.status === 'PROCESSED' ? (
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
@@ -87,7 +87,7 @@ export function SupportReportDetailModalUI({
               </span>
             ) : (
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
-                <XCircle className="w-3.5 h-3.5" /> Đã bác bỏ
+                <XCircle className="w-3.5 h-3.5" /> Không duyệt
               </span>
             )}
           </div>
@@ -95,18 +95,24 @@ export function SupportReportDetailModalUI({
           {/* Thông tin khách & nhân viên */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200">
             <div>
-              <span className="text-[11px] text-slate-400 block mb-0.5">Khách hàng bị báo cáo:</span>
+              <span className="text-[11px] text-slate-400 block mb-0.5">
+                {isAdmin ? 'Khách hàng bị báo cáo:' : 'Khách hàng đã báo cáo:'}
+              </span>
               <p className="font-bold text-slate-800">{report.reportedCustomerName}</p>
               <p className="text-slate-500 font-mono text-[11px]">{report.reportedCustomerEmail}</p>
             </div>
             <div>
-              <span className="text-[11px] text-slate-400 block mb-0.5">Nhân viên gửi báo cáo:</span>
-              <p className="font-semibold text-slate-700 flex items-center gap-1">
-                <User className="w-3.5 h-3.5 text-slate-400" />
-                <span>{report.reportedByStaffName}</span>
-              </p>
-              <p className="text-[11px] text-slate-400 flex items-center gap-1 mt-0.5">
-                <Calendar className="w-3 h-3" />
+              <span className="text-[11px] text-slate-400 block mb-0.5">
+                {isAdmin ? 'Nhân viên gửi báo cáo:' : 'Thời gian bạn gửi báo cáo:'}
+              </span>
+              {isAdmin && (
+                <p className="font-semibold text-slate-700 flex items-center gap-1">
+                  <User className="w-3.5 h-3.5 text-slate-400" />
+                  <span>{report.reportedByStaffName}</span>
+                </p>
+              )}
+              <p className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5">
+                <Calendar className="w-3 h-3 text-slate-400" />
                 <span>{new Date(report.createdAt).toLocaleString('vi-VN')}</span>
               </p>
             </div>
@@ -155,7 +161,7 @@ export function SupportReportDetailModalUI({
           {report.status !== 'PENDING' && (
             <div>
               <p className="text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
-                Kết quả & Ghi chú của Quản trị viên
+                {isAdmin ? 'Quyết định & Ghi chú xử lý' : 'Kết quả & Phản hồi từ Quản trị viên'}
               </p>
               <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
                 <p className="text-slate-800 whitespace-pre-wrap">
