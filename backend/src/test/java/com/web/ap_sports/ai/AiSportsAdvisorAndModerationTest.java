@@ -392,6 +392,104 @@ public class AiSportsAdvisorAndModerationTest {
                     anyInt()
             );
         }
+
+        @Test
+        @DisplayName("TC-AI-ADV-06: Fallback cầu thủ lạ (Rivaldo) -> Chặn lọt 'Thể thao/Bảo hộ' dính chữ 'ao' và bù đủ Áo ĐT Brazil")
+        void testAdvise_FallbackUnknownPlayer_ShouldNotLeakNonShirtItemsAndIncludeBrazil() {
+            Category sportCat = Category.builder().id(10L).name("Đồ thể thao").build();
+            Category protectCat = Category.builder().id(11L).name("Đồ bảo hộ").build();
+            Category footballCat = Category.builder().id(12L).name("Bóng đá").build();
+
+            Product shoe = Product.builder().id(501L).name("Giày bóng rổ chính hãng Stepback")
+                    .slug("giay-stepback").price(new BigDecimal("1500000")).category(sportCat).status("in_stock").build();
+            Product belt = Product.builder().id(502L).name("Đai màu thêu Karatedo")
+                    .slug("dai-karate").price(new BigDecimal("120000")).category(protectCat).status("in_stock").build();
+            Product juve = Product.builder().id(503L).name("Áo bóng đá CLB JUVENTUS (Đen)")
+                    .slug("ao-juve").price(new BigDecimal("150000")).category(footballCat).status("in_stock").build();
+            Product brazil = Product.builder().id(504L).name("Áo bóng đá đội tuyển Brazil")
+                    .slug("ao-brazil").price(new BigDecimal("160000")).category(footballCat).status("in_stock").build();
+
+            when(productRepository.findAllInStockProductsWithCategories()).thenReturn(List.of(shoe, belt, juve, brazil));
+            when(productVariantRepository.findByProductIdIn(anyList())).thenReturn(Collections.emptyList());
+            when(chatMessageRepository.findRecentMessagesByUserId(eq(sampleUser.getId()), any(PageRequest.class)))
+                    .thenReturn(Collections.emptyList());
+
+            // Giả lập Flash-Lite Intent timeout -> trả chuỗi rỗng để rơi vào buildLocalFallbackIntent
+            when(geminiRestClient.generateFastContent(isNull(), anyString(), anyDouble(), anyInt())).thenReturn("");
+            when(geminiRestClient.generateChatContent(anyString(), anyList(), anyDouble(), anyInt()))
+                    .thenReturn("Dạ shop có sẵn Áo bóng đá đội tuyển Brazil phù hợp để in tên Rivaldo ạ!");
+
+            AiSportsAdvisorRequest request = AiSportsAdvisorRequest.builder()
+                    .question("Shop có mẫu áo nào hợp để in tên và số của Rivaldo không?")
+                    .build();
+
+            sportsAdvisorService.advise(request, sampleUser);
+
+            verify(geminiRestClient).generateChatContent(
+                    argThat(sysPrompt -> sysPrompt.contains("Áo bóng đá đội tuyển Brazil")
+                            && !sysPrompt.contains("Giày bóng rổ chính hãng Stepback")
+                            && !sysPrompt.contains("Đai màu thêu Karatedo")),
+                    anyList(),
+                    anyDouble(),
+                    anyInt()
+            );
+        }
+
+        @Test
+        @DisplayName("TC-AI-ADV-07: Khách nhờ đặt hàng hộ -> Từ chối lịch sự và tuyệt đối không đẻ thẻ sản phẩm lạc đề")
+        void testAdvise_OrderPlacementRefusal_ShouldNotAttachRandomProductCards() {
+            Category racketCat = Category.builder().id(20L).name("Cầu lông").build();
+            Product racket1 = Product.builder().id(601L).name("Vợt cầu lông Victor THRUSTER RYUGA CLS")
+                    .slug("vot-victor-ryuga").price(new BigDecimal("1300000")).category(racketCat).status("in_stock").build();
+            Product racket2 = Product.builder().id(602L).name("Vợt cầu lông Lining Axforce 30")
+                    .slug("vot-lining-axforce-30").price(new BigDecimal("1250000")).category(racketCat).status("in_stock").build();
+
+            when(productRepository.findAllInStockProductsWithCategories()).thenReturn(List.of(racket1, racket2));
+            when(productVariantRepository.findByProductIdIn(anyList())).thenReturn(Collections.emptyList());
+            when(chatMessageRepository.findRecentMessagesByUserId(eq(sampleUser.getId()), any(PageRequest.class)))
+                    .thenReturn(Collections.emptyList());
+
+            when(geminiRestClient.generateFastContent(isNull(), anyString(), anyDouble(), anyInt()))
+                    .thenReturn("{\"item_type\":null,\"search_keywords\":\"đặt hàng\"}");
+            when(geminiRestClient.generateChatContent(anyString(), anyList(), anyDouble(), anyInt()))
+                    .thenReturn("Dạ em là Trợ lý tư vấn thể thao AP Sports, em chỉ hỗ trợ tư vấn chọn đồ chuẩn. Anh/chị xem thẻ sản phẩm ở ngay bên dưới khung chat để chọn size và tự bấm 'Thêm vào giỏ hàng' giúp em nhé!");
+
+            AiSportsAdvisorRequest request = AiSportsAdvisorRequest.builder()
+                    .question("đặt hàng cho tui luôn được ko?")
+                    .build();
+
+            AiSportsAdvisorResponse response = sportsAdvisorService.advise(request, sampleUser);
+
+            assertNotNull(response);
+            assertTrue(response.getSuggestedProducts().isEmpty());
+        }
+
+        @Test
+        @DisplayName("TC-AI-ADV-08: Khách hỏi ngoài lề / chuyện phiếm không nhắc sản phẩm -> Không tự gắn thẻ sản phẩm ngẫu nhiên")
+        void testAdvise_OffTopicWithoutProductMention_ShouldNotAttachRandomProductCards() {
+            Category racketCat = Category.builder().id(20L).name("Cầu lông").build();
+            Product racket1 = Product.builder().id(601L).name("Vợt cầu lông Victor THRUSTER RYUGA CLS")
+                    .slug("vot-victor-ryuga").price(new BigDecimal("1300000")).category(racketCat).status("in_stock").build();
+
+            when(productRepository.findAllInStockProductsWithCategories()).thenReturn(List.of(racket1));
+            when(productVariantRepository.findByProductIdIn(anyList())).thenReturn(Collections.emptyList());
+            when(chatMessageRepository.findRecentMessagesByUserId(eq(sampleUser.getId()), any(PageRequest.class)))
+                    .thenReturn(Collections.emptyList());
+
+            when(geminiRestClient.generateFastContent(isNull(), anyString(), anyDouble(), anyInt()))
+                    .thenReturn("{\"item_type\":null,\"search_keywords\":\"tâm sự chuyện phiếm\"}");
+            when(geminiRestClient.generateChatContent(anyString(), anyList(), anyDouble(), anyInt()))
+                    .thenReturn("Hôm nay anh/chị có dự định tập gym hay chạy bộ gì không để em tư vấn đồ tập siêu thoáng mát nè!");
+
+            AiSportsAdvisorRequest request = AiSportsAdvisorRequest.builder()
+                    .question("buồn quá nói chuyện đi shop")
+                    .build();
+
+            AiSportsAdvisorResponse response = sportsAdvisorService.advise(request, sampleUser);
+
+            assertNotNull(response);
+            assertTrue(response.getSuggestedProducts().isEmpty());
+        }
     }
 
     // =========================================================================

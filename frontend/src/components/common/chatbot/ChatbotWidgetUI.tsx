@@ -66,7 +66,7 @@ export default function ChatbotWidgetUI() {
                 </div>
                 <div>
                   <h3 className="font-bold text-xs tracking-wide">
-                    {activeTab === 'ai' ? 'Trợ Lý AI AP Sports' : 'Tư Vấn Viên Trực Tiếp'}
+                    {activeTab === 'ai' ? 'Trợ Lý AI Tư Vấn Sản Phẩm AP Sports' : 'Tư Vấn Viên Trực Tiếp'}
                   </h3>
                 </div>
               </div>
